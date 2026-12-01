@@ -50,7 +50,7 @@ export function AuthForm({ mode, plano, ciclo, nextPath }: Props) {
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email, password: senha })
         if (error) throw error
-        router.replace(nextPath || '/app/resultados')
+        router.replace(nextPath || '/app')
         router.refresh()
         return
       }

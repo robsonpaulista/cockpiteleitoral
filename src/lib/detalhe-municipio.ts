@@ -1,5 +1,6 @@
 import type {
   ResultadoSecao2026Local,
+  ResultadoSecao2026Payload,
   ResultadoSecao2026Secao,
 } from '@/lib/resultado-secao-2026'
 import { normalizeSearchText } from '@/lib/services/busca-global-service'
@@ -266,3 +267,38 @@ export function filtrarEOrdenarDetalhe<
 
   return sorted
 }
+
+/**
+ * Soma os votos nominais de todos os candidatos do mesmo cargo na seção especificada,
+ * usando diretamente o payload oficial de seções. Retorna null se a seção não existir.
+ */
+export function calcularVotosNominaisCargoNaSecao(
+  payload: ResultadoSecao2026Payload | null,
+  cargo: string,
+  municipioCodigo: string,
+  zona: number,
+  secao: number,
+): number | null {
+  if (!payload) return null
+  const cargoNorm = cargo.trim().toUpperCase()
+  const indicesMesmoCargo: number[] = []
+  for (let i = 0; i < payload.candidatos.length; i += 1) {
+    if (payload.candidatos[i].cargo.trim().toUpperCase() === cargoNorm) {
+      indicesMesmoCargo.push(i)
+    }
+  }
+  if (indicesMesmoCargo.length === 0) return null
+
+  const registro = payload.secoes.find(
+    (s) => s.m === municipioCodigo && s.z === zona && s.s === secao,
+  )
+  if (!registro) return null
+
+  let soma = 0
+  for (const idx of indicesMesmoCargo) {
+    const v = registro.v[idx]
+    if (typeof v === 'number' && v > 0) soma += v
+  }
+  return soma
+}
+

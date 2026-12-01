@@ -92,6 +92,9 @@ interface MunicipioDetalheViewProps {
   onBack: () => void
   onToggleSave: () => void
   onShare: () => void
+  onAbrirBairro: (bairro: string) => void
+  onAbrirLocal: (localKey: string, bairro: string | null) => void
+  onAbrirSecao: (zona: number, secao: number, localKey: string, bairro: string | null) => void
 }
 
 function CompactDarkBackdrop() {
@@ -177,6 +180,9 @@ export function MunicipioDetalheView({
   onBack,
   onToggleSave,
   onShare,
+  onAbrirBairro,
+  onAbrirLocal,
+  onAbrirSecao,
 }: MunicipioDetalheViewProps) {
   const [sortSheetOpen, setSortSheetOpen] = useState<boolean>(false)
 
@@ -362,28 +368,15 @@ export function MunicipioDetalheView({
   }
 
   function selecionarBairro(nomeBairro: string) {
-    onStateChange({
-      ...state,
-      tab: 'locais',
-      bairroFiltro: nomeBairro,
-      localFiltroKey: null,
-      query: '',
-      visibleCount: PAGE_SIZE,
-    })
+    onAbrirBairro(nomeBairro)
   }
 
   function selecionarLocal(localKey: string, bairroDoLocal: string) {
-    onStateChange({
-      ...state,
-      tab: 'secoes',
-      bairroFiltro: state.bairroFiltro ?? bairroDoLocal,
-      localFiltroKey: localKey,
-      query: '',
-      visibleCount: PAGE_SIZE,
-    })
+    onAbrirLocal(localKey, bairroDoLocal)
   }
 
   return (
+    <>
     <div className="cx-enter mx-auto w-full max-w-[1040px] space-y-3 pb-6 md:pb-2">
       {/* Header mobile padrão */}
       <header className="flex items-center justify-between gap-2 md:hidden">
@@ -552,7 +545,7 @@ export function MunicipioDetalheView({
             {semDadosMunicipio ? '—' : formatarPct2026(municipio.pctTotal)}
           </p>
           <p className="mt-0.5 font-ui text-[12px] leading-snug text-cx-slate">
-            do total do candidato
+            do total de votos do candidato
           </p>
         </Card>
 
@@ -577,7 +570,7 @@ export function MunicipioDetalheView({
           </p>
           <p className="mt-0.5 font-ui text-[12px] leading-snug text-cx-slate cx-tabular">
             {coberturaSecoesPct !== null
-              ? `seções com votos · ${formatarPct2026(coberturaSecoesPct)}`
+              ? `${formatarPct2026(coberturaSecoesPct)} das seções com votos`
               : 'sem dados de seções'}
           </p>
         </Card>
@@ -956,8 +949,12 @@ export function MunicipioDetalheView({
                       const pctWidth =
                         s.votos <= 0 ? 0 : Math.min(100, Math.max(0, s.pctMunicipio))
                       return (
-                        <li key={s.key} className="px-4 py-2.5 sm:px-5">
-                          <div className="flex flex-col gap-1.5">
+                        <li key={s.key}>
+                          <button
+                            type="button"
+                            onClick={() => onAbrirSecao(s.zona, s.secao, s.localKey, s.bairro)}
+                            className="group flex w-full flex-col gap-1.5 px-4 py-2.5 text-left transition-colors duration-cx-press hover:bg-cloud/60 active:bg-cloud focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold sm:px-5"
+                          >
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex min-w-0 items-start gap-2.5">
                                 <span className="w-8 shrink-0 pt-[2px] text-right font-display text-[13px] font-semibold text-cx-slate cx-tabular">
@@ -977,13 +974,19 @@ export function MunicipioDetalheView({
                                 </div>
                               </div>
 
-                              <div className="shrink-0 pt-0.5 text-right cx-tabular">
-                                <p className="font-display text-[15px] font-bold leading-tight text-carbon">
-                                  {formatarVotos2026(s.votos)}
-                                </p>
-                                <p className="font-ui text-[11px] text-cx-slate">
-                                  {s.votos === 1 ? 'voto' : 'votos'}
-                                </p>
+                              <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                                <div className="text-right cx-tabular">
+                                  <p className="font-display text-[15px] font-bold leading-tight text-carbon">
+                                    {formatarVotos2026(s.votos)}
+                                  </p>
+                                  <p className="font-ui text-[11px] text-cx-slate">
+                                    {s.votos === 1 ? 'voto' : 'votos'}
+                                  </p>
+                                </div>
+                                <ChevronRight
+                                  className="h-4 w-4 text-cx-slate/65 transition-transform duration-cx-micro group-hover:translate-x-0.5 group-hover:text-carbon"
+                                  aria-hidden="true"
+                                />
                               </div>
                             </div>
 
@@ -997,7 +1000,7 @@ export function MunicipioDetalheView({
                                 ) : null}
                               </div>
                             </div>
-                          </div>
+                          </button>
                         </li>
                       )
                     })}
@@ -1034,12 +1037,13 @@ export function MunicipioDetalheView({
       </section>
 
       {/* Bottom Sheet de Ordenação */}
+      </div>
       {sortSheetOpen ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="detalhe-sort-sheet-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSortSheetOpen(false)
           }}
@@ -1105,6 +1109,6 @@ export function MunicipioDetalheView({
           </div>
         </div>
       ) : null}
-    </div>
+    </>
   )
 }

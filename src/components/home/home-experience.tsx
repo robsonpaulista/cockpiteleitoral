@@ -11,6 +11,8 @@ import {
   MapPin,
   UserRound,
 } from 'lucide-react'
+import { CandidatoAvatar } from '@/components/candidato-avatar'
+import { resolveCandidatosSqById } from '@/lib/services/busca-global-service'
 import {
   getRecentConsultations,
   recordRecentConsultation,
@@ -82,7 +84,22 @@ function ModuleActivityIcon({ module }: { module: ActivityModule }) {
 
 export function HomeExperience({ userId }: HomeExperienceProps) {
   const [recent, setRecent] = useState<UserConsultationRecord[]>([])
+  const [sqById, setSqById] = useState<Record<string, string>>({})
   const [shouldAnimate, setShouldAnimate] = useState<boolean>(false)
+
+  useEffect(() => {
+    const precisaResolver = recent.some(
+      (item) => item.id.startsWith('cand:') && !item.sq && !sqById[item.id],
+    )
+    if (!precisaResolver) return
+    let cancelled = false
+    void resolveCandidatosSqById().then((map) => {
+      if (!cancelled) setSqById(map)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [recent, sqById])
 
   useEffect(() => {
     const sync = () => {
@@ -243,30 +260,43 @@ export function HomeExperience({ userId }: HomeExperienceProps) {
               </div>
             ) : (
               <ul className="space-y-2.5">
-                {visibleRecent.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      href={item.href}
-                      className="group flex min-h-[68px] items-center gap-3.5 rounded-[16px] border border-mist/85 bg-pure px-4 py-3 shadow-[0_1px_3px_rgba(24,25,27,0.03)] transition-[border-color,transform,background-color] duration-cx-press ease-cx-out hover:border-cx-slate/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                    >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cloud text-carbon">
-                        <ModuleActivityIcon module={item.module} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-[15px] font-semibold text-carbon">
-                          {item.title}
+                {visibleRecent.map((item) => {
+                  const isCandidato = item.id.startsWith('cand:') || Boolean(item.sq)
+                  const sq = item.sq ?? sqById[item.id]
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        href={item.href}
+                        className="group flex min-h-[68px] items-center gap-3.5 rounded-[16px] border border-mist/85 bg-pure px-4 py-3 shadow-[0_1px_3px_rgba(24,25,27,0.03)] transition-[border-color,transform,background-color] duration-cx-press ease-cx-out hover:border-cx-slate/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                      >
+                        {isCandidato ? (
+                          <CandidatoAvatar
+                            nome={item.title}
+                            sq={sq}
+                            size="sm"
+                            className="h-10 w-10 shrink-0"
+                          />
+                        ) : (
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cloud text-carbon">
+                            <ModuleActivityIcon module={item.module} />
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-display text-[15px] font-semibold text-carbon">
+                            {item.title}
+                          </span>
+                          <span className="mt-0.5 block truncate font-ui text-[13px] text-cx-slate">
+                            {item.context}
+                          </span>
                         </span>
-                        <span className="mt-0.5 block truncate font-ui text-[13px] text-cx-slate">
-                          {item.context}
-                        </span>
-                      </span>
-                      <ChevronRight
-                        className="h-[18px] w-[18px] shrink-0 text-cx-slate/70 transition-transform duration-cx-micro group-hover:translate-x-0.5 group-hover:text-carbon"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </li>
-                ))}
+                        <ChevronRight
+                          className="h-[18px] w-[18px] shrink-0 text-cx-slate/70 transition-transform duration-cx-micro group-hover:translate-x-0.5 group-hover:text-carbon"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </section>

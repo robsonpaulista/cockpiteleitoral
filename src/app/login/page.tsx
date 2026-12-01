@@ -14,7 +14,7 @@ export default function LoginPage({
   return (
     <>
       <BrandIntro />
-      <LoginExperience nextPath={searchParams.next || '/app/resultados'} />
+      <LoginExperience nextPath={searchParams.next || '/app'} />
     </>
   )
 }

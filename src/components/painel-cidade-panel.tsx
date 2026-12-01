@@ -1,727 +1,178 @@
 'use client'
 
 import Link from 'next/link'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Briefcase,
+  ArrowLeft,
+  BarChart3,
+  Bookmark,
   Building2,
   Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   History,
+  Landmark,
   MapPin,
+  Search,
+  Share2,
+  SlidersHorizontal,
   Users,
-  Vote,
+  X,
 } from 'lucide-react'
+import { CandidatoAvatar } from '@/components/candidato-avatar'
+import { CidadeCandidatosSection } from '@/components/cidade/cidade-candidatos-section'
+import { Button, Card, ErrorState, Skeleton } from '@/components/ui'
+import { nomeProprio } from '@/lib/comparativo-ui'
 import {
   candidatoTemHistorico,
-  contarSituacoesHistorico,
   formatarPctCidade,
   formatarVotosPainel,
-  isSituacaoEleito,
-  limparNomeUrna,
-  pctCidadeNoTotal,
-  siglaSituacao,
+  normalizeMunicipioKey,
   type AnoPartidoPainel,
   type PainelCidadeCandidato,
   type PainelCidadeDetalhe,
   type PainelCidadeMunicipioOpcao,
-  type PainelCidadePartido,
-  type PainelEleicaoHistorico,
-  type PainelHistoricoMatch,
 } from '@/lib/painel-cidade'
-import { abreviarCargo, nomeProprio } from '@/lib/comparativo-ui'
-import { partidosIguais } from '@/lib/partidos-tse'
+import {
+  formatarNomeTerritorio,
+  formatarSituacaoEleitoral,
+} from '@/lib/resultados-format'
+import { normalizeSearchText } from '@/lib/services/busca-global-service'
 import {
   fetchMunicipiosPainel,
   fetchPainelCidade,
 } from '@/lib/services/painel-cidade'
-import { CandidatoAvatar } from '@/components/candidato-avatar'
+import {
+  isConsultationSaved,
+  recordRecentConsultation,
+  subscribeUserActivity,
+  toggleSavedConsultation,
+} from '@/lib/services/user-activity-store'
 
-const POR_PAGINA = 12
+type AnchorId =
+  | 'geral'
+  | 'prefeito'
+  | 'federal'
+  | 'estadual'
+  | 'vereadores'
+  | 'partidos'
 
-const selectClass =
-  'h-11 w-full appearance-none rounded-xl border border-graphite/10 bg-[#f7f8f9] py-2 pl-10 pr-3 text-sm font-medium text-graphite outline-none transition focus:border-yellow focus:bg-white'
+const NAV_ANCHORS: ReadonlyArray<{ id: AnchorId; label: string }> = [
+  { id: 'geral', label: 'Geral' },
+  { id: 'federal', label: 'Federal' },
+  { id: 'estadual', label: 'Estadual' },
+  { id: 'prefeito', label: 'Prefeito' },
+  { id: 'vereadores', label: 'Vereadores' },
+  { id: 'partidos', label: 'Partidos' },
+]
 
-const LEGENDA_SITUACAO = [
-  { sigla: 'E', label: 'Eleito', cls: 'bg-yellow-soft text-graphite' },
-  { sigla: 'S', label: 'Suplente', cls: 'bg-emerald-50 text-emerald-800' },
-  { sigla: 'N', label: 'Não eleito', cls: 'bg-[#f0f1f3] text-ck-muted' },
-] as const
-
-function rotuloSituacao(sigla: 'E' | 'S' | 'N' | '—'): string {
-  if (sigla === 'E') return 'Eleito'
-  if (sigla === 'S') return 'Suplente'
-  if (sigla === 'N') return 'Não eleito'
-  return 'Sem situação'
-}
-
-function SituacaoPill({ situacao }: { situacao: string }) {
-  const s = siglaSituacao(situacao)
-  if (s.sigla === '—') {
-    return <span className="text-[11px] text-ck-muted">—</span>
+function badgeSituacaoClasses(tom: 'eleito' | 'suplente' | 'nao-eleito'): string {
+  if (tom === 'eleito') {
+    return 'bg-semantic-success/12 text-semantic-success border-semantic-success/25'
   }
-  const cls =
-    s.tom === 'amarelo'
-      ? 'bg-yellow-soft text-graphite'
-      : s.tom === 'verde'
-        ? 'bg-emerald-50 text-emerald-800'
-        : 'bg-[#f0f1f3] text-ck-muted'
-  const titulo = [rotuloSituacao(s.sigla), situacao].filter(Boolean).join(' · ')
-  return (
-    <span
-      title={titulo}
-      className={`inline-flex min-w-[1.1rem] justify-center rounded px-1 py-px text-[9px] font-bold leading-4 ${cls}`}
-    >
-      {s.sigla}
-    </span>
-  )
-}
-
-function LegendaSituacao() {
-  return (
-    <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1">
-      <div
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ck-muted"
-        aria-label="Legenda da situação do candidato"
-      >
-        <span className="font-semibold uppercase tracking-wide text-ck-muted/80">Situação</span>
-        {LEGENDA_SITUACAO.map((item) => (
-          <span key={item.sigla} className="inline-flex items-center gap-1.5">
-            <span
-              className={`inline-flex min-w-[1.1rem] justify-center rounded px-1 py-px text-[9px] font-bold leading-4 ${item.cls}`}
-            >
-              {item.sigla}
-            </span>
-            <span>{item.label}</span>
-          </span>
-        ))}
-      </div>
-      <div
-        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ck-muted"
-        aria-label="Legenda de histórico eleitoral"
-      >
-        <span className="font-semibold uppercase tracking-wide text-ck-muted/80">Histórico</span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#e8eaec] ring-2 ring-yellow">
-            <span className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-yellow ring-1 ring-white" />
-          </span>
-          <span>já concorreu · duplo clique na linha para detalhar</span>
-        </span>
-      </div>
-    </div>
-  )
-}
-
-function chaveCandidato(item: PainelCidadeCandidato): string {
-  return `${item.ano}-${item.cargo}-${item.numero}-${item.sq || item.urna}`
-}
-
-function MotivoHistorico({ motivo }: { motivo: PainelHistoricoMatch['motivo'] }) {
-  if (motivo === 'civil') return <>nome civil</>
-  if (motivo === 'urna') return <>nome de urna</>
-  return <>nome</>
-}
-
-function resumoContagem(c: ReturnType<typeof contarSituacoesHistorico>): string {
-  const partes: string[] = []
-  if (c.eleito > 0) partes.push(`${c.eleito} eleito${c.eleito > 1 ? 's' : ''}`)
-  if (c.suplente > 0) partes.push(`${c.suplente} suplente${c.suplente > 1 ? 's' : ''}`)
-  if (c.naoEleito > 0) {
-    partes.push(`${c.naoEleito} não eleito${c.naoEleito > 1 ? 's' : ''}`)
+  if (tom === 'suplente') {
+    return 'bg-gold-soft text-gold-text border-gold/30'
   }
-  if (c.semSituacao > 0) {
-    partes.push(`${c.semSituacao} sem situação`)
-  }
-  return partes.join(' · ')
+  return 'bg-cloud text-cx-slate border-mist'
 }
 
-function LinhaEleicaoHistorico({ e }: { e: PainelEleicaoHistorico }) {
+function CompactDarkBackdrop() {
+  const waves = Array.from({ length: 8 }, (_, idx) => {
+    const u = idx / 7
+    const y0 = 108 - u * 34
+    const y1 = 76 + Math.sin(u * Math.PI) * 14 - u * 18
+    const y2 = 30 - u * 22
+    const crest = Math.sin(u * Math.PI)
+    return {
+      d: `M 210 ${y0.toFixed(1)} C 285 ${y1.toFixed(1)}, 350 ${y1.toFixed(1)}, 440 ${y2.toFixed(1)}`,
+      opacity: Number((0.12 + crest * 0.34).toFixed(3)),
+    }
+  })
+
   return (
-    <div
-      className={`rounded-xl border px-3 py-2.5 ${
-        e.atual ? 'border-yellow/40 bg-white' : 'border-graphite/8 bg-white'
-      }`}
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 440 120"
+      fill="none"
+      preserveAspectRatio="xMaxYMid slice"
+      className="pointer-events-none absolute inset-0 h-full w-full"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-ck-muted">
-            {e.ano}
-            {e.atual ? ' · atual' : ''}
-          </p>
-          <p className="mt-1 truncate text-[12px] font-semibold text-graphite">
-            {nomeProprio(e.urna)}
-          </p>
-          <p className="mt-0.5 text-[11px] text-ck-muted">
-            {abreviarCargo(e.cargo)} · nº {e.numero} · {formatarVotosPainel(e.votos)}{' '}
-            votos na cidade
-            {e.motivo ? (
-              <>
-                {' '}
-                · <MotivoHistorico motivo={e.motivo} />
-              </>
-            ) : null}
-          </p>
-        </div>
-        <SituacaoPill situacao={e.situacao} />
-      </div>
+      <defs>
+        <linearGradient id="cx-pc-scrim" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#18191B" stopOpacity="1" />
+          <stop offset="52%" stopColor="#18191B" stopOpacity="0.92" />
+          <stop offset="82%" stopColor="#18191B" stopOpacity="0.3" />
+          <stop offset="100%" stopColor="#18191B" stopOpacity="0.08" />
+        </linearGradient>
+        <radialGradient id="cx-pc-glow" cx="88%" cy="40%" r="40%">
+          <stop offset="0%" stopColor="#F2B900" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#18191B" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="440" height="120" fill="url(#cx-pc-glow)" />
+      {waves.map((w, idx) => (
+        <path
+          key={idx}
+          d={w.d}
+          stroke="#F2B900"
+          strokeWidth="1"
+          strokeLinecap="round"
+          strokeDasharray="0.9 3.8"
+          strokeOpacity={w.opacity}
+        />
+      ))}
+      <rect width="440" height="120" fill="url(#cx-pc-scrim)" />
+    </svg>
+  )
+}
+
+function PainelCidadeSkeleton() {
+  return (
+    <div className="space-y-3.5">
+      <Skeleton className="h-[88px] w-full rounded-[18px]" />
+      <Skeleton className="h-[42px] w-full rounded-[12px]" />
+      <Skeleton className="h-[150px] w-full rounded-[16px]" />
+      <Skeleton className="h-[260px] w-full rounded-[16px]" />
+      <Skeleton className="h-[260px] w-full rounded-[16px]" />
     </div>
   )
 }
 
-function GavetaHistorico({ item }: { item: PainelCidadeCandidato }) {
-  const h = item.historico
-  if (!h) return null
-  const eleicoes = h.eleicoes?.length
-    ? h.eleicoes
-    : ([
-        {
-          ano: item.ano,
-          cargo: item.cargo,
-          numero: item.numero,
-          urna: item.urna,
-          votos: item.votos,
-          situacao: item.situacao || '',
-          atual: true,
-        },
-        h.match2024
-          ? {
-              ano: '2024' as const,
-              cargo: h.match2024.cargo,
-              numero: h.match2024.numero,
-              urna: h.match2024.urna,
-              votos: h.match2024.votos,
-              situacao: h.match2024.situacao || '',
-              motivo: h.match2024.motivo,
-            }
-          : null,
-        h.match2022
-          ? {
-              ano: '2022' as const,
-              cargo: h.match2022.cargo,
-              numero: h.match2022.numero,
-              urna: h.match2022.urna,
-              votos: h.match2022.votos,
-              situacao: h.match2022.situacao || '',
-              motivo: h.match2022.motivo,
-            }
-          : null,
-      ].filter(Boolean) as PainelEleicaoHistorico[])
-  const contagem = contarSituacoesHistorico(eleicoes)
-  const detalheContagem = resumoContagem(contagem)
-  const hrefEvolucao = `/app/evolucao?cargo=${encodeURIComponent(item.cargo)}&numero=${encodeURIComponent(item.numero)}`
-
-  return (
-    <div className="space-y-2.5 bg-[#f7f8f9] px-3 py-3 xl:px-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-ck-muted">
-            Histórico eleitoral
-          </p>
-          <p className="mt-0.5 text-[12px] text-graphite">
-            <span className="font-semibold tabular-nums">{contagem.total}</span>
-            {contagem.total === 1 ? ' eleição disputada' : ' eleições disputadas'}
-            {detalheContagem ? (
-              <span className="text-ck-muted"> · {detalheContagem}</span>
-            ) : null}
-          </p>
-        </div>
-        <Link
-          href={hrefEvolucao}
-          className="inline-flex items-center gap-1 rounded-full border border-graphite/12 bg-white px-2.5 py-1 text-[11px] font-semibold text-graphite transition hover:border-yellow hover:bg-yellow-soft"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <History className="h-3 w-3 text-yellow" />
-          Abrir em Evolução
-        </Link>
-      </div>
-      <div className="flex flex-col gap-2">
-        {eleicoes.map((e) => (
-          <LinhaEleicaoHistorico key={`${e.ano}-${e.cargo}-${e.numero}`} e={e} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function MetricCard({
-  label,
-  value,
-  icon: Icon,
-  sub,
+export function PainelCidadePanel({
+  userId = null,
+  initialMunicipio = '',
 }: {
-  label: string
-  value: string
-  icon: typeof Vote
-  sub?: string
-}) {
-  return (
-    <div className="rounded-2xl border border-graphite/8 bg-white p-3.5 shadow-ck sm:p-4">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-medium text-ck-muted">{label}</p>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-yellow-soft text-graphite">
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-      <p
-        className="mt-2 min-w-0 truncate text-[1.05rem] font-bold leading-snug tracking-tight text-graphite sm:text-[1.15rem]"
-        title={value}
-      >
-        {value}
-      </p>
-      {sub ? <p className="mt-0.5 truncate text-[11px] tabular-nums text-ck-muted">{sub}</p> : null}
-    </div>
-  )
-}
+  userId?: string | null
+  initialMunicipio?: string
+} = {}) {
+  const router = useRouter()
 
-function Paginacao({
-  pagina,
-  total,
-  porPagina,
-  onPagina,
-}: {
-  pagina: number
-  total: number
-  porPagina: number
-  onPagina: (p: number) => void
-}) {
-  const pages = Math.max(1, Math.ceil(total / porPagina))
-  if (pages <= 1) return null
-  return (
-    <div className="flex items-center justify-between gap-1.5 border-t border-graphite/[0.06] px-2.5 py-1.5 text-[10px] xl:px-2">
-      <span className="tabular-nums text-ck-muted">
-        {total} · {pagina}/{pages}
-      </span>
-      <div className="flex gap-0.5">
-        <button
-          type="button"
-          disabled={pagina <= 1}
-          onClick={() => onPagina(pagina - 1)}
-          className="rounded px-1.5 py-0.5 font-semibold text-graphite transition hover:bg-[#f0f1f3] disabled:opacity-35"
-        >
-          Ant.
-        </button>
-        <button
-          type="button"
-          disabled={pagina >= pages}
-          onClick={() => onPagina(pagina + 1)}
-          className="rounded px-1.5 py-0.5 font-semibold text-graphite transition hover:bg-[#f0f1f3] disabled:opacity-35"
-        >
-          Próx.
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function QuadroShell({
-  titulo,
-  subtitulo,
-  extra,
-  children,
-}: {
-  titulo: string
-  subtitulo?: string
-  extra?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="min-w-0 overflow-hidden rounded-xl border border-graphite/8 bg-white shadow-ck xl:rounded-2xl">
-      <header className="flex items-center justify-between gap-2 border-b border-graphite/8 bg-[#f7f8f9] px-2.5 py-2 xl:px-3 xl:py-2.5">
-        <div className="min-w-0">
-          <h3 className="truncate text-[11px] font-bold uppercase tracking-[0.04em] text-graphite xl:text-[12px]">
-            {titulo}
-          </h3>
-          {subtitulo ? (
-            <p className="mt-0.5 truncate text-[10px] tabular-nums text-ck-muted">{subtitulo}</p>
-          ) : null}
-        </div>
-        {extra}
-      </header>
-      {children}
-    </section>
-  )
-}
-
-function QuadroCandidatos({
-  titulo,
-  itens,
-  mostrarSituacao,
-  mostrarPesoCidade,
-  filtroPartido,
-}: {
-  titulo: string
-  itens: PainelCidadeCandidato[]
-  mostrarSituacao?: boolean
-  /** % da cidade no total do candidato (deputados). */
-  mostrarPesoCidade?: boolean
-  filtroPartido: string | null
-}) {
-  const [pagina, setPagina] = useState(1)
-  const [aberto, setAberto] = useState<string | null>(null)
-  const filtrados = useMemo(() => {
-    if (!filtroPartido) return itens
-    return itens.filter((i) => partidosIguais(i.partido, filtroPartido))
-  }, [itens, filtroPartido])
-
-  useEffect(() => {
-    setPagina(1)
-    setAberto(null)
-  }, [filtroPartido, itens])
-
-  const visiveis = filtrados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
-  const totalVotos = filtrados.reduce((acc, i) => acc + i.votos, 0)
-  const colSpan =
-    3 + (mostrarPesoCidade ? 1 : 0) + (mostrarSituacao ? 1 : 0)
-
-  function alternarHistorico(item: PainelCidadeCandidato) {
-    if (!candidatoTemHistorico(item)) return
-    const key = chaveCandidato(item)
-    setAberto((atual) => (atual === key ? null : key))
-  }
-
-  return (
-    <QuadroShell
-      titulo={titulo}
-      subtitulo={
-        mostrarPesoCidade
-          ? `${filtrados.length} · ${formatarVotosPainel(totalVotos)} votos · % = cidade no total do candidato`
-          : `${filtrados.length} · ${formatarVotosPainel(totalVotos)} votos`
-      }
-    >
-      {/* Mobile / tablet */}
-      <ul className="xl:hidden">
-        {visiveis.length === 0 ? (
-          <li className="px-3 py-8 text-center text-[12px] text-ck-muted">Sem votos neste recorte</li>
-        ) : (
-          visiveis.map((item, i) => {
-            const key = chaveCandidato(item)
-            const nome = nomeProprio(limparNomeUrna(item.urna, item.numero) || item.urna)
-            const pct = mostrarPesoCidade ? pctCidadeNoTotal(item.votos, item.votosTotal) : null
-            const temHist = candidatoTemHistorico(item)
-            const expandido = aberto === key
-            return (
-              <li key={key} className="border-b border-graphite/[0.06] last:border-0">
-                <div
-                  role={temHist ? 'button' : undefined}
-                  tabIndex={temHist ? 0 : undefined}
-                  onDoubleClick={() => alternarHistorico(item)}
-                  onKeyDown={(e) => {
-                    if (!temHist) return
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      alternarHistorico(item)
-                    }
-                  }}
-                  className={`flex items-center gap-2 px-3 py-2 ${
-                    temHist ? 'cursor-pointer' : ''
-                  } ${expandido ? 'bg-yellow-soft/40' : ''}`}
-                >
-                  <span className="w-5 shrink-0 text-[13px] leading-none tabular-nums text-ck-muted">
-                    {(pagina - 1) * POR_PAGINA + i + 1}.
-                  </span>
-                  <CandidatoAvatar
-                    nome={nome}
-                    sq={item.sq}
-                    ano={item.ano}
-                    size="xs"
-                    marcadorHistorico={temHist}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`truncate text-[14px] font-semibold leading-tight ${
-                        temHist ? 'text-[#1a1b1d]' : 'text-graphite'
-                      }`}
-                    >
-                      {nome}
-                    </p>
-                    <p className="truncate text-[12px] leading-tight text-ck-muted">
-                      {item.partido || '—'} · {item.numero}
-                      {pct != null ? ` · ${formatarPctCidade(pct)} do candidato` : ''}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-[14px] font-semibold leading-tight tabular-nums text-graphite">
-                      {formatarVotosPainel(item.votos)}
-                    </p>
-                    {mostrarSituacao ? <SituacaoPill situacao={item.situacao} /> : null}
-                  </div>
-                </div>
-                {expandido ? <GavetaHistorico item={item} /> : null}
-              </li>
-            )
-          })
-        )}
-      </ul>
-
-      {/* Desktop */}
-      <div className="hidden xl:block">
-        <table className="w-full table-fixed text-left text-[13px]">
-          <thead>
-            <tr className="border-b border-graphite/8 bg-[#fafbfc] text-[11px] font-semibold uppercase tracking-wide text-ck-muted">
-              <th className="px-2 py-1.5">Cand.</th>
-              <th className="w-[3.4rem] px-1 py-1.5">Part.</th>
-              <th className="w-[3.25rem] px-1 py-1.5 text-right">Votos</th>
-              {mostrarPesoCidade ? (
-                <th
-                  className="w-[2.75rem] px-1 py-1.5 text-right"
-                  title="Quanto esta cidade representa no total de votos do candidato no estado"
-                >
-                  %
-                </th>
-              ) : null}
-              {mostrarSituacao ? (
-                <th className="w-8 px-1 py-1.5 text-center" title="Situação: E eleito · S suplente · N não eleito">
-                  Sit.
-                </th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {visiveis.length === 0 ? (
-              <tr>
-                <td colSpan={colSpan} className="px-2 py-8 text-center text-[11px] text-ck-muted">
-                  Sem votos neste recorte
-                </td>
-              </tr>
-            ) : (
-              visiveis.map((item) => {
-                const key = chaveCandidato(item)
-                const nome = nomeProprio(limparNomeUrna(item.urna, item.numero) || item.urna)
-                const pct = mostrarPesoCidade ? pctCidadeNoTotal(item.votos, item.votosTotal) : null
-                const temHist = candidatoTemHistorico(item)
-                const expandido = aberto === key
-                return (
-                  <Fragment key={key}>
-                    <tr
-                      onDoubleClick={() => alternarHistorico(item)}
-                      title={temHist ? 'Duplo clique para ver histórico eleitoral' : undefined}
-                      className={`border-t border-graphite/[0.06] ${
-                        temHist ? 'cursor-pointer' : ''
-                      } ${expandido ? 'bg-yellow-soft/50' : 'hover:bg-[#fafafa]'}`}
-                    >
-                      <td className="px-2 py-1">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <CandidatoAvatar
-                            nome={nome}
-                            sq={item.sq}
-                            ano={item.ano}
-                            size="xs"
-                            marcadorHistorico={temHist}
-                          />
-                          <span
-                            className={`min-w-0 truncate font-medium ${
-                              temHist ? 'text-[#1a1b1d]' : 'text-graphite'
-                            }`}
-                            title={`${nome} · nº ${item.numero}`}
-                          >
-                            {nome}
-                          </span>
-                        </span>
-                      </td>
-                      <td
-                        className="truncate px-1 py-1 text-[11px] text-ck-muted"
-                        title={item.partido}
-                      >
-                        {item.partido || '—'}
-                      </td>
-                      <td className="px-1 py-1 text-right font-semibold tabular-nums text-graphite">
-                        {formatarVotosPainel(item.votos)}
-                      </td>
-                      {mostrarPesoCidade ? (
-                        <td
-                          className={`px-1 py-1 text-right text-[12px] font-semibold tabular-nums ${
-                            pct != null && pct >= 10 ? 'text-graphite' : 'text-ck-muted'
-                          }`}
-                          title={
-                            pct != null
-                              ? `${formatarPctCidade(pct)} dos votos do candidato vêm desta cidade`
-                              : undefined
-                          }
-                        >
-                          {pct != null ? formatarPctCidade(pct) : '—'}
-                        </td>
-                      ) : null}
-                      {mostrarSituacao ? (
-                        <td className="px-1 py-1 text-center">
-                          <SituacaoPill situacao={item.situacao} />
-                        </td>
-                      ) : null}
-                    </tr>
-                    {expandido ? (
-                      <tr className="border-b border-graphite/8">
-                        <td colSpan={colSpan} className="p-0">
-                          <GavetaHistorico item={item} />
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                )
-              })
-            )}
-            {filtrados.length > 0 ? (
-              <tr className="border-t border-graphite/10 bg-[#f7f8f9] font-bold">
-                <td className="px-2 py-1.5 text-[11px] uppercase tracking-wide text-ck-muted">
-                  Total
-                </td>
-                <td />
-                <td className="px-1 py-1.5 text-right tabular-nums text-graphite">
-                  {formatarVotosPainel(totalVotos)}
-                </td>
-                {mostrarPesoCidade ? <td /> : null}
-                {mostrarSituacao ? <td /> : null}
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-      <Paginacao
-        pagina={pagina}
-        total={filtrados.length}
-        porPagina={POR_PAGINA}
-        onPagina={(p) => {
-          setPagina(p)
-          setAberto(null)
-        }}
-      />
-    </QuadroShell>
-  )
-}
-
-function QuadroPartidos({
-  itens,
-  ano,
-  onAno,
-  filtroPartido,
-  onFiltrar,
-}: {
-  itens: PainelCidadePartido[]
-  ano: AnoPartidoPainel
-  onAno: (ano: AnoPartidoPainel) => void
-  filtroPartido: string | null
-  onFiltrar: (partido: string) => void
-}) {
-  const [pagina, setPagina] = useState(1)
-  useEffect(() => {
-    setPagina(1)
-  }, [ano, itens])
-
-  const visiveis = itens.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
-  const totalVotos = itens.reduce((acc, i) => acc + i.votos, 0)
-  const maxVotos = Math.max(1, ...itens.map((i) => i.votos), 0)
-
-  return (
-    <QuadroShell
-      titulo="Por partido"
-      subtitulo={`${itens.length} · ${formatarVotosPainel(totalVotos)}`}
-      extra={
-        <div
-          role="group"
-          aria-label="Eleição da votação por partido"
-          className="flex shrink-0 rounded-md bg-white p-0.5 text-[10px] font-bold ring-1 ring-graphite/10"
-        >
-          {(['2024', '2026'] as const).map((opcao) => (
-            <button
-              key={opcao}
-              type="button"
-              aria-pressed={ano === opcao}
-              onClick={() => onAno(opcao)}
-              className={`rounded px-1.5 py-0.5 tabular-nums transition ${
-                ano === opcao
-                  ? 'bg-yellow text-graphite'
-                  : 'text-ck-muted hover:text-graphite'
-              }`}
-            >
-              {opcao}
-            </button>
-          ))}
-        </div>
-      }
-    >
-      <div className="flex items-center gap-2 border-b border-graphite/8 bg-[#fafbfc] px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ck-muted xl:px-2">
-        <span className="w-[4.75rem] shrink-0 sm:w-[5.5rem]">Partido</span>
-        <span className="min-w-0 flex-1">Share</span>
-        <span className="w-11 shrink-0 text-right">%</span>
-        <span className="w-[4.25rem] shrink-0 text-right">Votos</span>
-        <span className="w-6 shrink-0 text-right" title="Eleitos">
-          El.
-        </span>
-      </div>
-      <ul>
-        {visiveis.length === 0 ? (
-          <li className="px-2.5 py-8 text-center text-[11px] text-ck-muted">Sem votos neste ano</li>
-        ) : (
-          visiveis.map((item) => {
-            const ativo = partidosIguais(item.partido, filtroPartido)
-            const pctTotal = totalVotos > 0 ? (item.votos / totalVotos) * 100 : 0
-            const pctLabel = pctTotal.toLocaleString('pt-BR', {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            })
-            return (
-              <li key={item.partido} className="border-b border-graphite/[0.06] last:border-0">
-                <button
-                  type="button"
-                  onClick={() => onFiltrar(item.partido)}
-                  title={`${item.partido}: ${pctLabel}% dos votos · filtrar quadros`}
-                  className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition xl:px-2 ${
-                    ativo ? 'bg-yellow-soft/70' : 'hover:bg-[#fafafa]'
-                  }`}
-                >
-                  <p className="w-[4.75rem] shrink-0 truncate text-[13px] font-semibold leading-tight text-graphite sm:w-[5.5rem]">
-                    {item.partido}
-                  </p>
-                  <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#eceef0]">
-                    <div
-                      className={`h-full rounded-full ${ativo ? 'bg-graphite' : 'bg-yellow'}`}
-                      style={{ width: `${Math.max(4, (item.votos / maxVotos) * 100)}%` }}
-                    />
-                  </div>
-                  <span className="w-11 shrink-0 text-right text-[11px] font-semibold leading-tight tabular-nums text-ck-muted">
-                    {pctLabel}%
-                  </span>
-                  <p className="w-[4.25rem] shrink-0 text-right text-[13px] font-semibold leading-tight tabular-nums text-graphite">
-                    {formatarVotosPainel(item.votos)}
-                  </p>
-                  <span className="w-6 shrink-0 text-right text-[11px] leading-tight tabular-nums text-ck-muted">
-                    {item.eleitos > 0 ? item.eleitos : '—'}
-                  </span>
-                </button>
-              </li>
-            )
-          })
-        )}
-      </ul>
-      <Paginacao
-        pagina={pagina}
-        total={itens.length}
-        porPagina={POR_PAGINA}
-        onPagina={setPagina}
-      />
-      {filtroPartido ? (
-        <div className="border-t border-graphite/[0.06] px-2.5 py-1.5">
-          <button
-            type="button"
-            onClick={() => onFiltrar(filtroPartido)}
-            className="text-[10px] font-medium text-ck-muted underline-offset-2 hover:text-graphite hover:underline"
-          >
-            Limpar · {filtroPartido}
-          </button>
-        </div>
-      ) : null}
-    </QuadroShell>
-  )
-}
-
-export function PainelCidadePanel() {
   const [municipios, setMunicipios] = useState<PainelCidadeMunicipioOpcao[]>([])
-  const [loadingLista, setLoadingLista] = useState(true)
+  const [loadingLista, setLoadingLista] = useState<boolean>(true)
   const [erroLista, setErroLista] = useState<string | null>(null)
-  const [municipioNome, setMunicipioNome] = useState('')
-  const [detalhe, setDetalhe] = useState<PainelCidadeDetalhe | null>(null)
-  const [loadingDetalhe, setLoadingDetalhe] = useState(false)
-  const [erroDetalhe, setErroDetalhe] = useState<string | null>(null)
-  const [anoPartido, setAnoPartido] = useState<AnoPartidoPainel>('2026')
-  const [filtroPartido, setFiltroPartido] = useState<string | null>(null)
 
+  const [municipioSel, setMunicipioSel] = useState<string>(initialMunicipio)
+  const [detalhe, setDetalhe] = useState<PainelCidadeDetalhe | null>(null)
+  const [loadingDetalhe, setLoadingDetalhe] = useState<boolean>(false)
+  const [erroDetalhe, setErroDetalhe] = useState<string | null>(null)
+
+  const [activeAnchor, setActiveAnchor] = useState<AnchorId>('geral')
+  const [prefeitoExpandido, setPrefeitoExpandido] = useState<boolean>(false)
+  const [anoPartido, setAnoPartido] = useState<AnoPartidoPainel>('2026')
+  const [partidosExpandido, setPartidosExpandido] = useState<boolean>(false)
+
+  const [pickerAberto, setPickerAberto] = useState<boolean>(false)
+  const [buscaMunicipio, setBuscaMunicipio] = useState<string>('')
+  const [candidatoSheet, setCandidatoSheet] = useState<PainelCidadeCandidato | null>(null)
+
+  const [isSaved, setIsSaved] = useState<boolean>(false)
+  const [shareFeedback, setShareFeedback] = useState<boolean>(false)
+
+  const topRef = useRef<HTMLDivElement>(null)
+
+  // Carrega lista de municípios
   useEffect(() => {
     let alive = true
     setLoadingLista(true)
@@ -729,10 +180,15 @@ export function PainelCidadePanel() {
       .then((lista) => {
         if (!alive) return
         setMunicipios(lista)
+        if (initialMunicipio) {
+          const alvoKey = normalizeMunicipioKey(initialMunicipio)
+          const match = lista.find((m) => normalizeMunicipioKey(m.nome) === alvoKey)
+          if (match) setMunicipioSel(match.nome)
+        }
       })
       .catch((e: unknown) => {
         if (!alive) return
-        setErroLista(e instanceof Error ? e.message : 'Falha ao listar municípios')
+        setErroLista(e instanceof Error ? e.message : 'Falha ao carregar municípios')
       })
       .finally(() => {
         if (alive) setLoadingLista(false)
@@ -740,10 +196,11 @@ export function PainelCidadePanel() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [initialMunicipio])
 
+  // Carrega detalhe do município selecionado
   useEffect(() => {
-    if (!municipioNome) {
+    if (!municipioSel) {
       setDetalhe(null)
       setErroDetalhe(null)
       return
@@ -751,8 +208,9 @@ export function PainelCidadePanel() {
     let alive = true
     setLoadingDetalhe(true)
     setErroDetalhe(null)
-    setFiltroPartido(null)
-    fetchPainelCidade(municipioNome)
+    setPrefeitoExpandido(false)
+    setPartidosExpandido(false)
+    fetchPainelCidade(municipioSel)
       .then((data) => {
         if (!alive) return
         setDetalhe(data)
@@ -760,7 +218,7 @@ export function PainelCidadePanel() {
       .catch((e: unknown) => {
         if (!alive) return
         setDetalhe(null)
-        setErroDetalhe(e instanceof Error ? e.message : 'Falha ao carregar a cidade')
+        setErroDetalhe(e instanceof Error ? e.message : 'Falha ao carregar painel do município')
       })
       .finally(() => {
         if (alive) setLoadingDetalhe(false)
@@ -768,263 +226,984 @@ export function PainelCidadePanel() {
     return () => {
       alive = false
     }
-  }, [municipioNome])
+  }, [municipioSel])
 
-  function toggleFiltroPartido(partido: string) {
-    setFiltroPartido((atual) => (partidosIguais(partido, atual) ? null : partido))
-  }
-
-  const partidosAno = detalhe?.partidos[anoPartido] ?? []
-
-  const metricas = useMemo(() => {
-    if (!detalhe) return null
-    const topFed = detalhe.cargos.federal2026[0]
-    const topEst = detalhe.cargos.estadual2026[0]
-    const topPref = detalhe.cargos.prefeito2024[0]
-    const topVer = detalhe.cargos.vereador2024[0]
-    return {
-      federal: topFed
-        ? {
-            nome: nomeProprio(limparNomeUrna(topFed.urna, topFed.numero) || topFed.urna),
-            votos: topFed.votos,
-          }
-        : null,
-      estadual: topEst
-        ? {
-            nome: nomeProprio(limparNomeUrna(topEst.urna, topEst.numero) || topEst.urna),
-            votos: topEst.votos,
-          }
-        : null,
-      prefeito: topPref
-        ? {
-            nome: nomeProprio(limparNomeUrna(topPref.urna, topPref.numero) || topPref.urna),
-            votos: topPref.votos,
-          }
-        : null,
-      vereador: topVer
-        ? {
-            nome: nomeProprio(limparNomeUrna(topVer.urna, topVer.numero) || topVer.urna),
-            votos: topVer.votos,
-          }
-        : null,
-      qtdFederal: detalhe.cargos.federal2026.length,
-      qtdEstadual: detalhe.cargos.estadual2026.length,
-      qtdVereador: detalhe.cargos.vereador2024.length,
-      qtdVereadorEleitos: detalhe.cargos.vereador2024.filter((v) =>
-        isSituacaoEleito(v.situacao),
-      ).length,
-      qtdPartidos: detalhe.partidos['2026'].length,
+  // Bloqueio de scroll quando algum bottom sheet está aberto
+  useEffect(() => {
+    if (!pickerAberto && !candidatoSheet) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setPickerAberto(false)
+        setCandidatoSheet(null)
+      }
     }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+    }
+  }, [candidatoSheet, pickerAberto])
+
+  // Observa a seção atualmente visível para destacar na barra de âncoras
+  useEffect(() => {
+    if (!detalhe) return
+    const ids: AnchorId[] = ['prefeito', 'federal', 'estadual', 'vereadores', 'partidos']
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible[0]?.target.id) {
+          setActiveAnchor(visible[0].target.id as AnchorId)
+        }
+      },
+      { rootMargin: '-120px 0px -60% 0px', threshold: 0.05 },
+    )
+    for (const id of ids) {
+      const el = document.getElementById(`cidade-sec-${id}`)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
   }, [detalhe])
 
-  if (loadingLista) {
-    return (
-      <div className="rounded-2xl border border-graphite/10 bg-white px-6 py-16 text-center shadow-ck">
-        <p className="text-sm text-ck-muted">Carregando painel por cidade…</p>
-      </div>
+  // Salvos & Recentes
+  const queryId = detalhe ? `cid:${normalizeSearchText(detalhe.municipio)}` : ''
+  const shareHref = detalhe
+    ? `/app/cidade?municipio=${encodeURIComponent(detalhe.municipio)}`
+    : '/app/cidade'
+
+  useEffect(() => {
+    if (!userId || !queryId) {
+      setIsSaved(false)
+      return
+    }
+    const sync = () => setIsSaved(isConsultationSaved(userId, queryId))
+    sync()
+    return subscribeUserActivity(sync)
+  }, [queryId, userId])
+
+  useEffect(() => {
+    if (!userId || !detalhe || !queryId) return
+    recordRecentConsultation(userId, {
+      id: queryId,
+      module: 'cidade',
+      title: formatarNomeTerritorio(detalhe.municipio),
+      context: 'Painel por cidade · Eleições 2024 e 2026',
+      href: shareHref,
+    })
+  }, [detalhe, queryId, shareHref, userId])
+
+  const municipiosFiltradosPicker = useMemo(() => {
+    const q = normalizeSearchText(buscaMunicipio)
+    if (!q) return municipios
+    return municipios.filter((m) => normalizeSearchText(m.nome).includes(q))
+  }, [buscaMunicipio, municipios])
+
+  // Prefeitura 2024
+  const prefeitosOrdenados = useMemo(() => {
+    if (!detalhe) return []
+    return [...detalhe.cargos.prefeito2024].sort((a, b) => b.votos - a.votos)
+  }, [detalhe])
+
+  const totalVotosPrefeito = useMemo(
+    () => prefeitosOrdenados.reduce((acc, c) => acc + c.votos, 0),
+    [prefeitosOrdenados],
+  )
+
+  const prefeitoEleito = useMemo(() => {
+    const eleito = prefeitosOrdenados.find(
+      (c) => formatarSituacaoEleitoral(c.situacao, c.urna || c.nome)?.tom === 'eleito',
     )
+    return eleito ?? prefeitosOrdenados[0] ?? null
+  }, [prefeitosOrdenados])
+
+  const outrosPrefeitos = useMemo(
+    () =>
+      prefeitoEleito
+        ? prefeitosOrdenados.filter(
+            (c) => !(c.numero === prefeitoEleito.numero && c.sq === prefeitoEleito.sq),
+          )
+        : [],
+    [prefeitoEleito, prefeitosOrdenados],
+  )
+
+  // Vereadores 2024
+  const vereadoresEleitosCount = useMemo(() => {
+    if (!detalhe) return 0
+    return detalhe.cargos.vereador2024.filter(
+      (c) => formatarSituacaoEleitoral(c.situacao, c.urna || c.nome)?.tom === 'eleito',
+    ).length
+  }, [detalhe])
+
+  // Partidos
+  const partidosLista = useMemo(() => {
+    if (!detalhe) return []
+    return [...(detalhe.partidos[anoPartido] ?? [])].sort((a, b) => b.votos - a.votos)
+  }, [anoPartido, detalhe])
+
+  const totalVotosPartidos = useMemo(
+    () => partidosLista.reduce((acc, p) => acc + p.votos, 0),
+    [partidosLista],
+  )
+
+  const partidosVisiveis = partidosExpandido ? partidosLista : partidosLista.slice(0, 5)
+
+  function scrollToAnchor(id: AnchorId) {
+    setActiveAnchor(id)
+    if (id === 'geral') {
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    const el = document.getElementById(`cidade-sec-${id}`)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  if (erroLista) {
-    return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 px-6 py-10 text-sm text-red-700">
-        {erroLista}
-      </div>
-    )
+  function handleToggleSave() {
+    if (!userId || !detalhe || !queryId) return
+    toggleSavedConsultation(userId, {
+      id: queryId,
+      module: 'cidade',
+      title: formatarNomeTerritorio(detalhe.municipio),
+      context: 'Painel por cidade · Eleições 2024 e 2026',
+      href: shareHref,
+    })
+  }
+
+  async function handleShare() {
+    if (typeof window === 'undefined') return
+    const url = `${window.location.origin}${shareHref}`
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: detalhe
+            ? `${formatarNomeTerritorio(detalhe.municipio)} · Cockpit Eleitoral`
+            : 'Painel por cidade · Cockpit Eleitoral',
+          url,
+        })
+      } else {
+        await navigator.clipboard.writeText(url)
+      }
+      setShareFeedback(true)
+      window.setTimeout(() => setShareFeedback(false), 2000)
+    } catch {
+      // Cancelado pelo usuário
+    }
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ck-muted">
-            Território
-          </p>
-          <h2 className="mt-1 text-xl font-bold tracking-tight text-graphite sm:text-2xl">
-            Painel por cidade
-          </h2>
-          <p className="mt-1 text-sm text-ck-muted">
-            Federal, estadual, prefeito, vereador e votação por partido no município.
-          </p>
-        </div>
-        <div className="w-full lg:max-w-sm">
-          <label className="relative block min-w-0">
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-ck-muted">
-              Município
-            </span>
-            <MapPin className="pointer-events-none absolute bottom-3 left-3 h-4 w-4 text-ck-muted" />
-            <select
-              value={municipioNome}
-              onChange={(e) => setMunicipioNome(e.target.value)}
-              className={`${selectClass} ${municipioNome ? 'border-yellow bg-white' : ''}`}
+    <>
+      <div
+        ref={topRef}
+        className="cx-enter mx-auto w-full max-w-[1040px] space-y-3.5 pb-6 md:pb-2"
+      >
+        {/* Header mobile padrão */}
+        <header className="flex items-center justify-between gap-2 md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              aria-label="Voltar"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-carbon transition-colors duration-cx-press hover:bg-pure active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
             >
-              <option value="">Selecione um município…</option>
-              {municipios.map((m) => (
-                <option key={m.codigo || m.nome} value={m.nome}>
-                  {m.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
 
-      {!municipioNome ? (
-        <div className="rounded-2xl border border-dashed border-graphite/15 bg-white px-6 py-16 text-center shadow-ck">
-          <p className="text-sm font-medium text-graphite">Escolha um município</p>
-          <p className="mt-1 text-[13px] text-ck-muted">
-            Os rankings de candidatos e partidos aparecem após a seleção.
-          </p>
-          <p className="mt-3 text-[12px] text-ck-muted">{municipios.length} municípios disponíveis</p>
-        </div>
-      ) : null}
+            <Link
+              href="/app"
+              className="inline-flex min-w-0 items-center gap-2 rounded-cx-input pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+              <span
+                className="inline-flex h-[20px] shrink-0 items-end gap-[3px]"
+                aria-hidden="true"
+              >
+                <span className="h-[9px] w-[4px] rounded-[1.5px] bg-gold" />
+                <span className="h-[14px] w-[4px] rounded-[1.5px] bg-gold" />
+                <span className="h-[20px] w-[4px] rounded-[1.5px] bg-gold" />
+              </span>
+              <span className="truncate font-display text-[14px] font-bold uppercase tracking-[0.03em] text-carbon">
+                Cockpit Eleitoral
+              </span>
+            </Link>
+          </div>
 
-      {municipioNome && loadingDetalhe ? (
-        <div className="rounded-2xl border border-graphite/8 bg-white px-6 py-16 text-center shadow-ck">
-          <p className="text-sm text-ck-muted">
-            Carregando votação de {nomeProprio(municipioNome)}…
-          </p>
-        </div>
-      ) : null}
+          <div className="flex shrink-0 items-center gap-1">
+            {userId && detalhe ? (
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                aria-label={isSaved ? 'Remover dos salvos' : 'Salvar consulta'}
+                aria-pressed={isSaved}
+                className={[
+                  'inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-cx-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
+                  isSaved ? 'bg-gold-soft text-gold-text' : 'text-carbon hover:bg-pure',
+                ].join(' ')}
+              >
+                <Bookmark
+                  className="h-[19px] w-[19px]"
+                  fill={isSaved ? 'currentColor' : 'none'}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
 
-      {erroDetalhe ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-6 py-10 text-sm text-red-700">
-          {erroDetalhe}
-        </div>
-      ) : null}
+            {detalhe ? (
+              <button
+                type="button"
+                onClick={() => void handleShare()}
+                aria-label="Compartilhar painel da cidade"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-carbon transition-colors duration-cx-press hover:bg-pure focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                {shareFeedback ? (
+                  <Check className="h-[19px] w-[19px] text-semantic-success" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-[19px] w-[19px]" aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
+          </div>
+        </header>
 
-      {detalhe && metricas && !loadingDetalhe ? (
-        <>
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.45fr)]">
-            <section className="relative overflow-hidden rounded-2xl bg-graphite p-5 text-white shadow-ck">
-              <div className="relative flex items-center gap-4">
-                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white/10 ring-2 ring-yellow/80">
-                  <Building2 className="h-7 w-7 text-yellow" />
-                  <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-yellow text-graphite shadow">
-                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+        {/* Título + ações desktop */}
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-[25px] font-bold leading-[1.15] tracking-[-0.03em] text-carbon sm:text-[30px]">
+              Painel por cidade
+            </h1>
+            <p className="mt-0.5 font-ui text-[14px] text-cx-slate sm:text-[15px]">
+              Uma visão completa do cenário eleitoral do município.
+            </p>
+          </div>
+
+          {detalhe ? (
+            <div className="hidden items-center gap-2 md:flex">
+              {userId ? (
+                <Button
+                  variant="secondary"
+                  onClick={handleToggleSave}
+                  leftIcon={
+                    <Bookmark
+                      className="h-4 w-4"
+                      fill={isSaved ? 'currentColor' : 'none'}
+                      aria-hidden="true"
+                    />
+                  }
+                  className={isSaved ? 'border-gold/50 bg-gold-soft text-gold-text' : ''}
+                >
+                  {isSaved ? 'Salvo' : 'Salvar'}
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
+                onClick={() => void handleShare()}
+                leftIcon={
+                  shareFeedback ? (
+                    <Check className="h-4 w-4 text-semantic-success" aria-hidden="true" />
+                  ) : (
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
+                  )
+                }
+              >
+                {shareFeedback ? 'Link copiado' : 'Compartilhar'}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Estado de carregamento da lista / erro */}
+        {loadingLista ? (
+          <PainelCidadeSkeleton />
+        ) : erroLista ? (
+          <ErrorState
+            title="Não foi possível carregar os municípios"
+            message={erroLista}
+            action={
+              <Button variant="secondary" onClick={() => window.location.reload()}>
+                Tentar novamente
+              </Button>
+            }
+          />
+        ) : !municipioSel ? (
+          /* Estado inicial sem município selecionado */
+          <Card padding="lg" className="space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold-text">
+                <MapPin className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-display text-[16px] font-bold text-carbon">
+                  Escolha um município
+                </h2>
+                <p className="mt-0.5 font-ui text-[13.5px] text-cx-slate">
+                  Veja em uma única página prefeito, deputados federais, deputados estaduais, vereadores e votação por partido.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPickerAberto(true)}
+              className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-cx-input border border-mist bg-pure px-4 font-ui text-[14.5px] font-medium text-cx-slate transition-colors hover:border-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Search className="h-4 w-4" aria-hidden="true" />
+                <span>Buscar município...</span>
+              </span>
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </Card>
+        ) : (
+          <>
+            {/* 4. Card premium escuro de identidade do município (sem código técnico) */}
+            <section
+              aria-label={`Município selecionado: ${formatarNomeTerritorio(municipioSel)}`}
+              className="relative overflow-hidden rounded-[18px] bg-carbon p-4 text-pure shadow-[0_10px_28px_-14px_rgba(24,25,27,0.45)] sm:px-5 sm:py-4"
+            >
+              <CompactDarkBackdrop />
+              <div className="relative z-10 flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
+                    <MapPin className="h-5 w-5" aria-hidden="true" />
                   </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-[19px] font-bold leading-snug text-pure sm:text-[21px]">
+                      {formatarNomeTerritorio(municipioSel)} – PI
+                    </p>
+                    <p className="mt-0.5 font-ui text-[12.5px] text-cx-dark-muted">
+                      Eleições 2024 e 2026
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">
-                    Município
-                  </p>
-                  <h3 className="truncate text-[20px] font-bold tracking-tight">
-                    {nomeProprio(detalhe.municipio)}
-                  </h3>
-                  <p className="mt-0.5 text-[13px] text-white/60">
-                    UE {detalhe.codigo || '—'}
-                    {filtroPartido ? ` · filtro ${filtroPartido}` : ''}
-                  </p>
-                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setPickerAberto(true)}
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 font-ui text-[13px] font-semibold text-pure transition-colors hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  Alterar
+                </button>
               </div>
             </section>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-              <MetricCard
-                label="Líder federal 2026"
-                value={metricas.federal?.nome ?? '—'}
-                icon={Vote}
-                sub={
-                  metricas.federal
-                    ? `${formatarVotosPainel(metricas.federal.votos)} votos`
-                    : undefined
-                }
-              />
-              <MetricCard
-                label="Líder estadual 2026"
-                value={metricas.estadual?.nome ?? '—'}
-                icon={Briefcase}
-                sub={
-                  metricas.estadual
-                    ? `${formatarVotosPainel(metricas.estadual.votos)} votos`
-                    : undefined
-                }
-              />
-              <MetricCard
-                label="Prefeito 2024"
-                value={metricas.prefeito?.nome ?? '—'}
-                icon={Building2}
-                sub={
-                  metricas.prefeito
-                    ? `${formatarVotosPainel(metricas.prefeito.votos)} votos`
-                    : undefined
-                }
-              />
-              <MetricCard
-                label="Vereadores eleitos"
-                value={formatarVotosPainel(metricas.qtdVereadorEleitos)}
-                icon={Users}
-                sub={
-                  metricas.qtdVereadorEleitos > 0
-                    ? `${metricas.qtdVereador} candidaturas com voto`
-                    : `${metricas.qtdVereador} com voto`
-                }
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 rounded-xl border border-graphite/8 bg-white px-3 py-2.5 shadow-ck xl:rounded-2xl xl:px-4">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-[13px] font-bold text-graphite xl:text-[14px]">
-                  Resultados no município
-                </h3>
-                <p className="text-[11px] text-ck-muted">
-                  {metricas.qtdEstadual} estaduais · {metricas.qtdFederal} federais ·{' '}
-                  {metricas.qtdVereadorEleitos} vereadores eleitos
-                  {filtroPartido ? ` · ${filtroPartido}` : ''}
-                </p>
+            {/* 5. Navegação rápida por âncoras (grid 3×2 no mobile, 6 colunas no desktop) */}
+            <nav
+              aria-label="Seções do painel do município"
+              className="sticky top-0 z-30 -mx-1 bg-cloud/95 px-1 py-2 backdrop-blur-sm md:top-16"
+            >
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2">
+                {NAV_ANCHORS.map((anchor) => {
+                  const active = activeAnchor === anchor.id
+                  return (
+                    <button
+                      key={anchor.id}
+                      type="button"
+                      onClick={() => scrollToAnchor(anchor.id)}
+                      className={[
+                        'inline-flex min-h-[38px] w-full items-center justify-center rounded-full border px-2 font-ui text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
+                        active
+                          ? 'border-carbon bg-carbon font-semibold text-pure'
+                          : 'border-mist bg-pure font-medium text-cx-slate hover:border-cx-slate/40 hover:text-carbon',
+                      ].join(' ')}
+                    >
+                      {anchor.label}
+                    </button>
+                  )
+                })}
               </div>
-              {filtroPartido ? (
-                <button
-                  type="button"
-                  onClick={() => setFiltroPartido(null)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-yellow px-3.5 text-[12px] font-bold text-graphite shadow-[0_6px_16px_rgba(242,185,0,0.35)] transition hover:bg-yellow-hot"
-                >
-                  Limpar · {filtroPartido}
-                </button>
-              ) : null}
-            </div>
-            <LegendaSituacao />
-          </div>
+            </nav>
 
-          <div className="grid items-start gap-2.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)] xl:gap-3">
-            <QuadroCandidatos
-              titulo="Dep. estadual 2026"
-              itens={detalhe.cargos.estadual2026}
-              mostrarSituacao
-              mostrarPesoCidade
-              filtroPartido={filtroPartido}
-            />
-            <QuadroCandidatos
-              titulo="Dep. federal 2026"
-              itens={detalhe.cargos.federal2026}
-              mostrarSituacao
-              mostrarPesoCidade
-              filtroPartido={filtroPartido}
-            />
-            <QuadroCandidatos
-              titulo="Prefeito 2024"
-              itens={detalhe.cargos.prefeito2024}
-              mostrarSituacao
-              filtroPartido={filtroPartido}
-            />
-            <QuadroCandidatos
-              titulo="Vereador 2024"
-              itens={detalhe.cargos.vereador2024}
-              mostrarSituacao
-              filtroPartido={filtroPartido}
-            />
-            <QuadroPartidos
-              itens={partidosAno}
-              ano={anoPartido}
-              onAno={setAnoPartido}
-              filtroPartido={filtroPartido}
-              onFiltrar={toggleFiltroPartido}
-            />
+            {loadingDetalhe ? (
+              <PainelCidadeSkeleton />
+            ) : erroDetalhe || !detalhe ? (
+              <ErrorState
+                title="Não foi possível carregar os dados do município"
+                message={erroDetalhe || 'Dados indisponíveis no momento.'}
+                action={
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      const atual = municipioSel
+                      setMunicipioSel('')
+                      window.setTimeout(() => setMunicipioSel(atual), 0)
+                    }}
+                  >
+                    Tentar novamente
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="space-y-4">
+                {/* 1. Prefeitura — 2024 */}
+                <section id="cidade-sec-prefeito" className="scroll-mt-28">
+                  <Card padding="none" className="overflow-hidden">
+                    <div className="flex items-start gap-2.5 border-b border-mist/75 px-4 py-3.5 sm:px-5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gold-soft text-gold-text">
+                        <Landmark className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <div className="flex items-baseline gap-2">
+                          <h2 className="font-display text-[16.5px] font-bold tracking-[-0.015em] text-carbon">
+                            Prefeitura
+                          </h2>
+                          <span className="font-ui text-[12px] font-medium text-cx-slate cx-tabular">
+                            2024
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-ui text-[12.5px] text-cx-slate cx-tabular">
+                          {prefeitosOrdenados.length}{' '}
+                          {prefeitosOrdenados.length === 1
+                            ? 'candidatura com votos'
+                            : 'candidaturas com votos'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {!prefeitoEleito ? (
+                      <div className="px-4 py-8 text-center font-ui text-[13.5px] text-cx-slate">
+                        Dados de prefeitura indisponíveis para este município.
+                      </div>
+                    ) : (
+                      <>
+                        {/* Prefeito eleito em destaque limpo */}
+                        {(() => {
+                          const sit = formatarSituacaoEleitoral(
+                            prefeitoEleito.situacao,
+                            prefeitoEleito.urna || prefeitoEleito.nome,
+                          )
+                          const pct =
+                            totalVotosPrefeito > 0
+                              ? (prefeitoEleito.votos / totalVotosPrefeito) * 100
+                              : null
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setCandidatoSheet(prefeitoEleito)}
+                              className="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-cloud/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold sm:px-5"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="relative shrink-0">
+                                  <CandidatoAvatar
+                                    nome={prefeitoEleito.urna || prefeitoEleito.nome}
+                                    sq={prefeitoEleito.sq}
+                                    ano="2024"
+                                    size="md"
+                                    className="h-12 w-12"
+                                  />
+                                  {candidatoTemHistorico(prefeitoEleito) ? (
+                                    <span
+                                      title="Possui histórico em outras eleições"
+                                      className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-pure bg-gold text-carbon"
+                                    >
+                                      <History className="h-2.5 w-2.5" aria-hidden="true" />
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="font-display text-[15.5px] font-bold leading-snug text-carbon">
+                                    {nomeProprio(prefeitoEleito.urna || prefeitoEleito.nome)}
+                                  </p>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-ui text-[12.5px] text-cx-slate cx-tabular">
+                                    <span>
+                                      {[prefeitoEleito.partido, `Nº ${prefeitoEleito.numero}`]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </span>
+                                    {sit ? (
+                                      <span
+                                        className={[
+                                          'inline-flex rounded-full border px-2 py-[1px] text-[11px] font-semibold',
+                                          badgeSituacaoClasses(sit.tom),
+                                        ].join(' ')}
+                                      >
+                                        {sit.rotulo}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <div className="text-right cx-tabular">
+                                  <p className="font-display text-[17px] font-bold leading-tight text-carbon">
+                                    {formatarVotosPainel(prefeitoEleito.votos)}
+                                  </p>
+                                  <p className="font-ui text-[12px] text-cx-slate">
+                                    {pct !== null ? formatarPctCidade(pct) : '—'}
+                                  </p>
+                                </div>
+                                <ChevronRight
+                                  className="h-4 w-4 text-cx-slate/65 transition-transform duration-cx-micro group-hover:translate-x-0.5 group-hover:text-carbon"
+                                  aria-hidden="true"
+                                />
+                              </div>
+                            </button>
+                          )
+                        })()}
+
+                        {/* Demais candidatos à prefeitura (quando expandido) */}
+                        {prefeitoExpandido && outrosPrefeitos.length > 0 ? (
+                          <ul className="divide-y divide-mist/70 border-t border-mist/75">
+                            {outrosPrefeitos.map((c) => {
+                              const sit = formatarSituacaoEleitoral(c.situacao, c.urna || c.nome)
+                              const pct =
+                                totalVotosPrefeito > 0
+                                  ? (c.votos / totalVotosPrefeito) * 100
+                                  : null
+                              return (
+                                <li key={`${c.numero}-${c.sq}`}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCandidatoSheet(c)}
+                                    className="group flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-cloud/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold sm:px-5"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                      <CandidatoAvatar
+                                        nome={c.urna || c.nome}
+                                        sq={c.sq}
+                                        ano="2024"
+                                        size="sm"
+                                        className="h-9 w-9 shrink-0"
+                                      />
+                                      <div className="min-w-0">
+                                        <p className="truncate font-display text-[14px] font-semibold text-carbon">
+                                          {nomeProprio(c.urna || c.nome)}
+                                        </p>
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-ui text-[12px] text-cx-slate cx-tabular">
+                                          <span>
+                                            {[c.partido, `Nº ${c.numero}`].filter(Boolean).join(' · ')}
+                                          </span>
+                                          {sit ? (
+                                            <span
+                                              className={[
+                                                'inline-flex rounded-full border px-1.5 py-[1px] text-[10.5px] font-semibold',
+                                                badgeSituacaoClasses(sit.tom),
+                                              ].join(' ')}
+                                            >
+                                              {sit.rotulo}
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                      <div className="text-right cx-tabular">
+                                        <p className="font-display text-[14.5px] font-bold text-carbon">
+                                          {formatarVotosPainel(c.votos)}
+                                        </p>
+                                        <p className="font-ui text-[11.5px] text-cx-slate">
+                                          {pct !== null ? formatarPctCidade(pct) : '—'}
+                                        </p>
+                                      </div>
+                                      <ChevronRight
+                                        className="h-4 w-4 text-cx-slate/65"
+                                        aria-hidden="true"
+                                      />
+                                    </div>
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        ) : null}
+
+                        <div className="border-t border-mist/75 bg-pure px-4 py-3 sm:px-5">
+                          <p className="mb-2 font-ui text-[11.5px] text-cx-slate">
+                            Percentual sobre os votos nominais para prefeito no município.
+                          </p>
+                          {outrosPrefeitos.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setPrefeitoExpandido((v) => !v)}
+                              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-cx-button bg-gold-soft px-4 font-ui text-[13px] font-semibold text-gold-text transition-colors hover:bg-gold/25 sm:w-auto"
+                            >
+                              {prefeitoExpandido ? (
+                                <>
+                                  Recolher candidatos
+                                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                                </>
+                              ) : (
+                                <>
+                                  Ver todos os {prefeitosOrdenados.length} candidatos
+                                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                                </>
+                              )}
+                            </button>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </Card>
+                </section>
+
+                {/* 2. Deputados federais — 2026 */}
+                <CidadeCandidatosSection
+                  id="cidade-sec-federal"
+                  titulo="Deputados federais"
+                  ano="2026"
+                  subtituloHeader={`${formatarVotosPainel(detalhe.cargos.federal2026.length)} candidatos com votos no município`}
+                  icon={<Building2 className="h-4 w-4" aria-hidden="true" />}
+                  candidatos={detalhe.cargos.federal2026}
+                  modoPercentual="total-candidato"
+                  onSelecionarCandidato={setCandidatoSheet}
+                />
+
+                {/* 3. Deputados estaduais — 2026 */}
+                <CidadeCandidatosSection
+                  id="cidade-sec-estadual"
+                  titulo="Deputados estaduais"
+                  ano="2026"
+                  subtituloHeader={`${formatarVotosPainel(detalhe.cargos.estadual2026.length)} candidatos com votos no município`}
+                  icon={<Building2 className="h-4 w-4" aria-hidden="true" />}
+                  candidatos={detalhe.cargos.estadual2026}
+                  modoPercentual="total-candidato"
+                  onSelecionarCandidato={setCandidatoSheet}
+                />
+
+                {/* 4. Câmara municipal — 2024 */}
+                <CidadeCandidatosSection
+                  id="cidade-sec-vereadores"
+                  titulo="Câmara municipal"
+                  ano="2024"
+                  subtituloHeader={`${formatarVotosPainel(vereadoresEleitosCount)} vereadores eleitos · ${formatarVotosPainel(detalhe.cargos.vereador2024.length)} candidaturas com votos`}
+                  icon={<Users className="h-4 w-4" aria-hidden="true" />}
+                  candidatos={detalhe.cargos.vereador2024}
+                  modoPercentual="cargo-municipio"
+                  onSelecionarCandidato={setCandidatoSheet}
+                />
+
+                {/* 5. Votação por partido */}
+                <section id="cidade-sec-partidos" className="scroll-mt-28">
+                  <Card padding="none" className="overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-mist/75 px-4 py-3.5 sm:px-5">
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gold-soft text-gold-text">
+                          <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <div>
+                          <h2 className="font-display text-[16.5px] font-bold tracking-[-0.015em] text-carbon">
+                            Votação por partido
+                          </h2>
+                          <p className="mt-0.5 font-ui text-[12px] text-cx-slate">
+                            {anoPartido === '2026'
+                              ? 'Soma de votos nominais para Deputado Federal e Estadual'
+                              : 'Soma de votos nominais para Prefeito e Vereador'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label="Selecionar eleição da votação por partido"
+                        className="inline-grid grid-cols-2 rounded-[10px] border border-mist bg-cloud p-0.5"
+                      >
+                        {(['2026', '2024'] as const).map((ano) => {
+                          const active = anoPartido === ano
+                          return (
+                            <button
+                              key={ano}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => {
+                                setAnoPartido(ano)
+                                setPartidosExpandido(false)
+                              }}
+                              className={[
+                                'min-h-[32px] rounded-[8px] px-3 font-ui text-[12.5px] transition-colors cx-tabular',
+                                active
+                                  ? 'bg-carbon font-semibold text-pure'
+                                  : 'font-medium text-cx-slate hover:text-carbon',
+                              ].join(' ')}
+                            >
+                              {ano}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {partidosLista.length === 0 ? (
+                      <div className="px-4 py-8 text-center font-ui text-[13.5px] text-cx-slate">
+                        Sem dados de votação partidária para {anoPartido} neste município.
+                      </div>
+                    ) : (
+                      <>
+                        <ul className="divide-y divide-mist/70">
+                          {partidosVisiveis.map((p) => {
+                            const pct =
+                              totalVotosPartidos > 0
+                                ? (p.votos / totalVotosPartidos) * 100
+                                : 0
+                            return (
+                              <li key={p.partido} className="px-4 py-3 sm:px-5">
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <div className="flex min-w-0 items-baseline gap-2">
+                                    <span className="font-display text-[14.5px] font-bold text-carbon">
+                                      {p.partido}
+                                    </span>
+                                    {p.eleitos > 0 ? (
+                                      <span className="font-ui text-[11.5px] text-cx-slate cx-tabular">
+                                        {p.eleitos} {p.eleitos === 1 ? 'eleito' : 'eleitos'}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="shrink-0 text-right font-ui text-[13px] cx-tabular">
+                                    <strong className="font-display font-bold text-carbon">
+                                      {formatarVotosPainel(p.votos)}
+                                    </strong>
+                                    <span className="ml-1.5 text-[12px] text-cx-slate">
+                                      {formatarPctCidade(pct)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-cloud">
+                                  {pct > 0 ? (
+                                    <div
+                                      className="h-full rounded-full bg-gold"
+                                      style={{ width: `${Math.min(100, pct)}%` }}
+                                    />
+                                  ) : null}
+                                </div>
+                              </li>
+                            )
+                          })}
+                        </ul>
+
+                        <div className="border-t border-mist/75 bg-pure px-4 py-3 sm:px-5">
+                          <p className="mb-2 font-ui text-[11.5px] leading-snug text-cx-slate">
+                            {anoPartido === '2026'
+                              ? 'Soma de votos nominais dos cargos de 2026 (não equivale ao número de eleitores). Quantidade de eleitos considera candidatos eleitos no resultado geral com votos no município.'
+                              : 'Soma de votos nominais para Prefeito e Vereador em 2024 (não equivale ao número de eleitores). Quantidade de eleitos refere-se aos cargos municipais.'}
+                          </p>
+                          {partidosLista.length > 5 ? (
+                            <button
+                              type="button"
+                              onClick={() => setPartidosExpandido((v) => !v)}
+                              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-cx-button bg-gold-soft px-4 font-ui text-[13px] font-semibold text-gold-text transition-colors hover:bg-gold/25 sm:w-auto"
+                            >
+                              {partidosExpandido ? (
+                                <>
+                                  Recolher partidos
+                                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                                </>
+                              ) : (
+                                <>
+                                  Ver todos os {partidosLista.length} partidos
+                                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                                </>
+                              )}
+                            </button>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </Card>
+                </section>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Bottom Sheet: Seletor de município */}
+      {pickerAberto ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cidade-picker-title"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPickerAberto(false)
+          }}
+        >
+          <div
+            className="cx-enter flex max-h-[82vh] w-full max-w-[460px] flex-col rounded-t-[24px] bg-pure p-5 shadow-[0_-12px_36px_rgba(24,25,27,0.25)] sm:rounded-[20px]"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+          >
+            <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-mist" />
+            </div>
+
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3
+                id="cidade-picker-title"
+                className="font-display text-[17px] font-bold text-carbon"
+              >
+                Selecionar município
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPickerAberto(false)}
+                aria-label="Fechar seletor de município"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-cx-slate hover:bg-cloud hover:text-carbon"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="relative mb-3">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-cx-slate"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={buscaMunicipio}
+                onChange={(e) => setBuscaMunicipio(e.target.value)}
+                placeholder="Buscar município..."
+                aria-label="Buscar município"
+                autoFocus
+                className="min-h-[44px] w-full rounded-cx-input border border-mist bg-pure py-2 pl-10 pr-3 font-ui text-[14.5px] text-carbon placeholder:text-cx-slate outline-none focus:border-gold focus:ring-2 focus:ring-gold/20"
+              />
+            </div>
+
+            <ul className="flex-1 divide-y divide-mist/60 overflow-y-auto">
+              {municipiosFiltradosPicker.map((m) => {
+                const active =
+                  normalizeMunicipioKey(m.nome) === normalizeMunicipioKey(municipioSel)
+                return (
+                  <li key={m.codigo || m.nome}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMunicipioSel(m.nome)
+                        setPickerAberto(false)
+                        setBuscaMunicipio('')
+                      }}
+                      className={[
+                        'flex min-h-[46px] w-full items-center justify-between px-3 py-2 text-left font-ui text-[14.5px] transition-colors',
+                        active
+                          ? 'rounded-[10px] bg-gold-soft font-semibold text-gold-text'
+                          : 'text-carbon hover:bg-cloud/70',
+                      ].join(' ')}
+                    >
+                      <span>{formatarNomeTerritorio(m.nome)}</span>
+                      {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
+                    </button>
+                  </li>
+                )
+              })}
+              {municipiosFiltradosPicker.length === 0 ? (
+                <li className="py-8 text-center font-ui text-[13.5px] text-cx-slate">
+                  Nenhum município encontrado.
+                </li>
+              ) : null}
+            </ul>
           </div>
-        </>
+        </div>
       ) : null}
-    </div>
+
+      {/* Bottom Sheet: Detalhe rápido e histórico político do candidato */}
+      {candidatoSheet ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cidade-cand-sheet-title"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCandidatoSheet(null)
+          }}
+        >
+          <div
+            className="cx-enter w-full max-w-[460px] rounded-t-[24px] bg-pure p-5 shadow-[0_-12px_36px_rgba(24,25,27,0.25)] sm:rounded-[20px]"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+          >
+            <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-mist" />
+            </div>
+
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <CandidatoAvatar
+                  nome={candidatoSheet.urna || candidatoSheet.nome}
+                  sq={candidatoSheet.sq}
+                  ano={candidatoSheet.ano}
+                  size="md"
+                  className="shrink-0"
+                />
+                <div className="min-w-0">
+                  <h3
+                    id="cidade-cand-sheet-title"
+                    className="font-display text-[17px] font-bold leading-snug text-carbon"
+                  >
+                    {nomeProprio(candidatoSheet.urna || candidatoSheet.nome)}
+                  </h3>
+                  <p className="mt-0.5 font-ui text-[12.5px] text-cx-slate cx-tabular">
+                    {[
+                      candidatoSheet.partido,
+                      `Nº ${candidatoSheet.numero}`,
+                      nomeProprio(candidatoSheet.cargo),
+                      candidatoSheet.ano,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCandidatoSheet(null)}
+                aria-label="Fechar detalhes do candidato"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cx-slate hover:bg-cloud hover:text-carbon"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-[14px] border border-mist/80 bg-cloud/50 px-4 py-3">
+              <p className="font-ui text-[12px] text-cx-slate">
+                Votação em {formatarNomeTerritorio(municipioSel)} ({candidatoSheet.ano})
+              </p>
+              <p className="mt-0.5 font-display text-[22px] font-bold text-carbon cx-tabular">
+                {formatarVotosPainel(candidatoSheet.votos)} votos
+              </p>
+            </div>
+
+            {candidatoSheet.historico && candidatoSheet.historico.eleicoes.length > 0 ? (
+              <div className="mt-4">
+                <p className="mb-2 font-display text-[13.5px] font-bold text-carbon">
+                  Trajetória no município
+                </p>
+                <ul className="space-y-1.5">
+                  {candidatoSheet.historico.eleicoes.map((el) => (
+                    <li
+                      key={`${el.ano}-${el.cargo}-${el.numero}`}
+                      className="flex items-center justify-between gap-2 rounded-[10px] border border-mist/70 bg-pure px-3 py-2 font-ui text-[12.5px] cx-tabular"
+                    >
+                      <span className="min-w-0 truncate text-carbon">
+                        <strong className="font-semibold">{el.ano}</strong> ·{' '}
+                        {nomeProprio(el.cargo)} (Nº {el.numero})
+                      </span>
+                      <span className="shrink-0 font-semibold text-carbon">
+                        {formatarVotosPainel(el.votos)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {candidatoSheet.ano === '2026' ? (
+              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Link
+                  href={`/app/resultados?candidato=${encodeURIComponent(candidatoSheet.urna || candidatoSheet.nome)}&cargo=${encodeURIComponent(candidatoSheet.cargo)}`}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-cx-button bg-carbon px-4 font-ui text-[13.5px] font-semibold text-pure transition-colors hover:bg-carbon/90"
+                >
+                  Ver resultados 2026
+                </Link>
+                <Link
+                  href={`/app/evolucao?cargo=${encodeURIComponent(candidatoSheet.cargo)}&numero=${encodeURIComponent(candidatoSheet.numero)}`}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-cx-button border border-mist bg-pure px-4 font-ui text-[13.5px] font-semibold text-carbon transition-colors hover:bg-cloud"
+                >
+                  Histórico político
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </>
   )
 }

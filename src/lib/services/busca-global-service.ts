@@ -1,6 +1,6 @@
 import type { ResultadoSecao2026Payload } from '@/lib/resultado-secao-2026'
 
-export type SearchResultCategory = 'candidato' | 'cidade' | 'cargo'
+export type SearchResultCategory = 'candidato' | 'cidade' | 'cargo' | 'partido'
 
 export interface GlobalSearchItem {
   id: string
@@ -9,11 +9,16 @@ export interface GlobalSearchItem {
   subtitle: string
   href: string
   moduleKey: 'resultados' | 'cidade'
+  sq?: string
+  cargo?: string
+  numero?: string
+  partido?: string
 }
 
 export interface GlobalSearchGroupedResult {
   candidatos: GlobalSearchItem[]
   cidades: GlobalSearchItem[]
+  partidos: GlobalSearchItem[]
   cargos: GlobalSearchItem[]
   total: number
 }
@@ -24,6 +29,10 @@ interface SearchIndex {
     searchable: string
   }>
   cidades: Array<{
+    item: GlobalSearchItem
+    searchable: string
+  }>
+  partidos: Array<{
     item: GlobalSearchItem
     searchable: string
   }>
@@ -69,6 +78,7 @@ async function loadSearchIndex(): Promise<SearchIndex> {
 
     const candidatosEntries: SearchIndex['candidatos'] = []
     const cargosMap = new Map<string, string>()
+    const partidosCount = new Map<string, number>()
 
     if (res2026.ok) {
       const payload = (await res2026.json()) as ResultadoSecao2026Payload
@@ -77,6 +87,10 @@ async function loadSearchIndex(): Promise<SearchIndex> {
         const cargoKey = normalizeSearchText(c.cargo)
         if (cargoKey && !cargosMap.has(cargoKey)) {
           cargosMap.set(cargoKey, cargoFormatado)
+        }
+        const partidoSigla = c.partido?.trim().toUpperCase()
+        if (partidoSigla) {
+          partidosCount.set(partidoSigla, (partidosCount.get(partidoSigla) ?? 0) + 1)
         }
 
         const subtitleParts = [c.partido, cargoFormatado, c.numero ? `Nº ${c.numero}` : ''].filter(
@@ -89,6 +103,10 @@ async function loadSearchIndex(): Promise<SearchIndex> {
           subtitle: subtitleParts.join(' · '),
           href: `/app/resultados?candidato=${encodeURIComponent(c.nome)}&cargo=${encodeURIComponent(c.cargo)}`,
           moduleKey: 'resultados',
+          sq: c.sq,
+          cargo: c.cargo,
+          numero: c.numero,
+          partido: c.partido,
         }
 
         candidatosEntries.push({
@@ -100,13 +118,17 @@ async function loadSearchIndex(): Promise<SearchIndex> {
 
     const cidadesEntries: SearchIndex['cidades'] = []
     if (resCidades.ok) {
-      const data = (await resCidades.json()) as { municipios?: string[] }
-      for (const municipio of data.municipios ?? []) {
+      const data = (await resCidades.json()) as {
+        municipios?: Array<string | { nome: string; codigo: string }>
+      }
+      for (const rawMun of data.municipios ?? []) {
+        const municipio = typeof rawMun === 'string' ? rawMun : rawMun.nome
+        if (!municipio) continue
         const item: GlobalSearchItem = {
           id: `cid:${normalizeSearchText(municipio)}`,
           category: 'cidade',
           title: municipio,
-          subtitle: 'Painel político · Todos os cargos',
+          subtitle: 'Município · PI',
           href: `/app/cidade?municipio=${encodeURIComponent(municipio)}`,
           moduleKey: 'cidade',
         }
@@ -116,6 +138,21 @@ async function loadSearchIndex(): Promise<SearchIndex> {
         })
       }
     }
+
+    const partidosEntries: SearchIndex['partidos'] = Array.from(partidosCount.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+      .map(([sigla, count]) => ({
+        item: {
+          id: `partido:${sigla}`,
+          category: 'partido',
+          title: sigla,
+          subtitle: `${count} ${count === 1 ? 'candidatura' : 'candidaturas'} em 2026 · Ver no Painel por cidade`,
+          href: '/app/cidade',
+          moduleKey: 'cidade',
+          partido: sigla,
+        },
+        searchable: normalizeSearchText(`${sigla} partido`),
+      }))
 
     const cargosEntries: SearchIndex['cargos'] = Array.from(cargosMap.entries()).map(
       ([cargoKey, label]) => ({
@@ -134,6 +171,7 @@ async function loadSearchIndex(): Promise<SearchIndex> {
     const built: SearchIndex = {
       candidatos: candidatosEntries,
       cidades: cidadesEntries,
+      partidos: partidosEntries,
       cargos: cargosEntries,
     }
 
@@ -154,7 +192,7 @@ export async function searchGlobalElectoralData(
 ): Promise<GlobalSearchGroupedResult> {
   const query = normalizeSearchText(rawQuery)
   if (!query) {
-    return { candidatos: [], cidades: [], cargos: [], total: 0 }
+    return { candidatos: [], cidades: [], partidos: [], cargos: [], total: 0 }
   }
 
   const index = await loadSearchIndex()
@@ -173,6 +211,11 @@ export async function searchGlobalElectoralData(
     .slice(0, limitPerGroup)
     .map((entry) => entry.item)
 
+  const partidos = index.partidos
+    .filter((entry) => matches(entry.searchable))
+    .slice(0, limitPerGroup)
+    .map((entry) => entry.item)
+
   const cargos = index.cargos
     .filter((entry) => matches(entry.searchable))
     .slice(0, limitPerGroup)
@@ -181,9 +224,21 @@ export async function searchGlobalElectoralData(
   return {
     candidatos,
     cidades,
+    partidos,
     cargos,
-    total: candidatos.length + cidades.length + cargos.length,
+    total: candidatos.length + cidades.length + partidos.length + cargos.length,
   }
+}
+
+export async function resolveCandidatosSqById(): Promise<Record<string, string>> {
+  const index = await loadSearchIndex()
+  const map: Record<string, string> = {}
+  for (const entry of index.candidatos) {
+    if (entry.item.sq) {
+      map[entry.item.id] = entry.item.sq
+    }
+  }
+  return map
 }
 
 export function clearGlobalSearchCache(): void {

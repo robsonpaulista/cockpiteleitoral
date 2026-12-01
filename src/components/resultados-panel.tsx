@@ -49,6 +49,12 @@ import {
   type MunicipioDetalheState,
 } from '@/components/resultados/municipio-detalhe-view'
 import {
+  INITIAL_TERRITORIO_LIST_STATE,
+  TerritorioDetalheView,
+  type TerritorioListState,
+  type TerritorioNivel,
+} from '@/components/resultados/territorio-detalhe-view'
+import {
   RankingMunicipiosView,
   type RankingState,
 } from '@/components/resultados/ranking-municipios-view'
@@ -134,6 +140,13 @@ export function ResultadosPanel({
   })
   const [municipioDetalheState, setMunicipioDetalheState] =
     useState<MunicipioDetalheState>(INITIAL_MUNICIPIO_DETALHE_STATE)
+  const [territorioStack, setTerritorioStack] = useState<
+    Array<{
+      nivel: TerritorioNivel
+      listState: TerritorioListState
+      returnScrollY: number
+    }>
+  >([])
   const [exploreTab, setExploreTab] = useState<ExploreTab | null>(null)
   const [busca, setBusca] = useState<string>('')
   const [visiveis, setVisiveis] = useState<number>(PAGE_SIZE)
@@ -280,6 +293,7 @@ export function ResultadosPanel({
       title: nomeProprio(candidato.nome),
       context: [candidato.partido, nomeProprio(candidato.cargo)].filter(Boolean).join(' · '),
       href: `/app/resultados?candidato=${encodeURIComponent(candidato.nome)}&cargo=${encodeURIComponent(candidato.cargo)}`,
+      sq: candidato.sq,
     })
   }, [candidato, userId])
 
@@ -424,6 +438,7 @@ export function ResultadosPanel({
     rankingScrollRef.current = 0
     origemMunicipioRef.current = 'resultados'
     setMunicipioDetalheState(INITIAL_MUNICIPIO_DETALHE_STATE)
+    setTerritorioStack([])
     resetOrdenacaoMunicipio()
     resetOrdenacaoBairro()
     resetOrdenacaoSecao()
@@ -462,6 +477,7 @@ export function ResultadosPanel({
     setMunicipioCodigo(codigo)
     setBairroNome(null)
     setMunicipioDetalheState(INITIAL_MUNICIPIO_DETALHE_STATE)
+    setTerritorioStack([])
     setExploreTab('bairros')
     resetOrdenacaoBairro()
     resetOrdenacaoSecao()
@@ -706,6 +722,114 @@ export function ResultadosPanel({
     )
   }
 
+  function pushTerritorioNivel(nivel: TerritorioNivel) {
+    const currentScroll = window.scrollY
+    setTerritorioStack((prev) => [
+      ...prev,
+      {
+        nivel,
+        listState: { ...INITIAL_TERRITORIO_LIST_STATE },
+        returnScrollY: currentScroll,
+      },
+    ])
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function popTerritorioNivel() {
+    setTerritorioStack((prev) => {
+      if (prev.length === 0) return prev
+      const popped = prev[prev.length - 1]
+      const next = prev.slice(0, -1)
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: popped.returnScrollY, behavior: 'auto' })
+      })
+      return next
+    })
+  }
+
+  function voltarParaMunicipioDoTerritorio() {
+    setTerritorioStack((prev) => {
+      const savedScroll = prev[0]?.returnScrollY ?? 0
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: savedScroll, behavior: 'auto' })
+      })
+      return []
+    })
+  }
+
+  // Modo dedicado do Detalhamento Territorial (Bairro → Local de votação → Seção)
+  if (
+    !rankingAberto &&
+    !mapaAberto &&
+    municipioSel &&
+    candidato &&
+    payload &&
+    territorioStack.length > 0
+  ) {
+    const topo = territorioStack[territorioStack.length - 1]
+    return (
+      <TerritorioDetalheView
+        nivel={topo.nivel}
+        candidato={{
+          nome: candidato.nome,
+          numero: candidato.numero,
+          partido: candidato.partido,
+          cargo: candidato.cargo,
+          sq: candidato.sq,
+        }}
+        anoEleicao={anoEleicao}
+        municipio={{
+          codigo: municipioSel.codigo,
+          nome: municipioSel.nome,
+          votos: municipioSel.votos,
+        }}
+        payload={payload}
+        secoesMunicipio={secoesDoMunicipioSel}
+        locaisMap={locaisMap}
+        listState={topo.listState}
+        onListStateChange={(nextListState) =>
+          setTerritorioStack((prev) =>
+            prev.map((entry, idx) =>
+              idx === prev.length - 1 ? { ...entry, listState: nextListState } : entry,
+            ),
+          )
+        }
+        canSave={Boolean(userId)}
+        isSaved={isSaved}
+        shareFeedback={shareFeedback}
+        onBack={popTerritorioNivel}
+        onIrParaMunicipio={voltarParaMunicipioDoTerritorio}
+        onIrParaBairro={(bairro) => {
+          const idxExistente = territorioStack.findIndex(
+            (e) => e.nivel.tipo === 'bairro' && e.nivel.bairro === bairro,
+          )
+          if (idxExistente >= 0) {
+            setTerritorioStack((prev) => prev.slice(0, idxExistente + 1))
+            window.scrollTo({ top: 0, behavior: 'auto' })
+          } else {
+            pushTerritorioNivel({ tipo: 'bairro', bairro })
+          }
+        }}
+        onIrParaLocal={(localKey, bairro) => {
+          const idxExistente = territorioStack.findIndex(
+            (e) => e.nivel.tipo === 'local' && e.nivel.localKey === localKey,
+          )
+          if (idxExistente >= 0) {
+            setTerritorioStack((prev) => prev.slice(0, idxExistente + 1))
+            window.scrollTo({ top: 0, behavior: 'auto' })
+          } else {
+            pushTerritorioNivel({ tipo: 'local', localKey, bairro })
+          }
+        }}
+        onIrParaSecao={(zona, secao, localKey, bairro) =>
+          pushTerritorioNivel({ tipo: 'secao', zona, secao, localKey, bairro })
+        }
+        onToggleSave={handleToggleSave}
+        onShare={() => void handleShare()}
+      />
+    )
+  }
+
   // Modo dedicado do Detalhamento do Município (Bairros | Locais de votação | Seções)
   if (!rankingAberto && !mapaAberto && municipioSel && candidato && payload) {
     const backLabel =
@@ -744,6 +868,13 @@ export function ResultadosPanel({
         onBack={voltarMunicipios}
         onToggleSave={handleToggleSave}
         onShare={() => void handleShare()}
+        onAbrirBairro={(bairro) => pushTerritorioNivel({ tipo: 'bairro', bairro })}
+        onAbrirLocal={(localKey, bairro) =>
+          pushTerritorioNivel({ tipo: 'local', localKey, bairro })
+        }
+        onAbrirSecao={(zona, secao, localKey, bairro) =>
+          pushTerritorioNivel({ tipo: 'secao', zona, secao, localKey, bairro })
+        }
       />
     )
   }

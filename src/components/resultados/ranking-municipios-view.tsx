@@ -211,6 +211,7 @@ export function RankingMunicipiosView({
         : `${formatarVotos2026(municipiosFiltrados.length)} municípios`
 
   return (
+    <>
     <div className="cx-enter mx-auto w-full max-w-[1040px] space-y-3 pb-6 md:pb-2">
       {/* Header mobile padrão */}
       <header className="flex items-center justify-between gap-2 md:hidden">
@@ -697,12 +698,13 @@ export function RankingMunicipiosView({
       </section>
 
       {/* Bottom Sheet de Ordenação */}
+      </div>
       {sortSheetOpen ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="ranking-sort-sheet-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSortSheetOpen(false)
           }}
@@ -768,6 +770,6 @@ export function RankingMunicipiosView({
           </div>
         </div>
       ) : null}
-    </div>
+    </>
   )
 }

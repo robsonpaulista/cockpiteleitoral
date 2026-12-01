@@ -6,6 +6,7 @@ export interface UserConsultationRecord {
   title: string
   context: string
   href: string
+  sq?: string
   timestamp: number
 }
 
@@ -66,6 +67,24 @@ export function recordRecentConsultation(
     ...existing,
   ].slice(0, MAX_RECENT_ITEMS)
   writeList(key, next)
+}
+
+export function removeRecentConsultation(
+  userId: string | null | undefined,
+  id: string,
+): void {
+  if (!userId) return
+  const key = safeStorageKey(RECENT_PREFIX, userId)
+  const existing = readList(key)
+  writeList(
+    key,
+    existing.filter((item) => item.id !== id),
+  )
+}
+
+export function clearRecentConsultations(userId: string | null | undefined): void {
+  if (!userId) return
+  writeList(safeStorageKey(RECENT_PREFIX, userId), [])
 }
 
 export function getSavedConsultations(userId?: string | null): UserConsultationRecord[] {

@@ -56,7 +56,13 @@ export function AppShell({ userId, email, children }: Props) {
   const dropRef = useRef<HTMLDivElement>(null)
 
   const isHome = pathname === '/app'
-  const usesCleanMobileHeader = isHome || pathname === '/app/resultados'
+  const usesCleanMobileHeader =
+    isHome ||
+    pathname === '/app/explorar' ||
+    pathname === '/app/resultados' ||
+    pathname === '/app/comparativos' ||
+    pathname === '/app/evolucao' ||
+    pathname === '/app/cidade'
   const resultadosAtivo = RESULTADOS_SUB.some((item) => linkAtivo(pathname, item.href))
 
   useEffect(() => {

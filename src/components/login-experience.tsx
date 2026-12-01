@@ -302,7 +302,7 @@ function BrandHeaderMark() {
   )
 }
 
-export function LoginExperience({ nextPath = '/app/resultados' }: LoginExperienceProps) {
+export function LoginExperience({ nextPath = '/app' }: LoginExperienceProps) {
   const router = useRouter()
   const [email, setEmail] = useState<string>('')
   const [password, setPassword] = useState<string>('')
@@ -339,7 +339,7 @@ export function LoginExperience({ nextPath = '/app/resultados' }: LoginExperienc
         return
       }
 
-      router.replace(nextPath || '/app/resultados')
+      router.replace(nextPath || '/app')
       router.refresh()
     } catch {
       setError('Não foi possível conectar agora. Tente novamente em instantes.')
