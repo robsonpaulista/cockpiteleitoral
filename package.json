@@ -2,25 +2,32 @@
   "name": "cx-resultados",
   "version": "0.1.0",
   "private": true,
+  "description": "COCKPIT — SaaS de inteligência eleitoral (dados compartilhados com Cockpit X)",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "build:evolucao": "node scripts/build-evolucao-ano.mjs all",
+    "build:evolucao-2022": "node scripts/build-evolucao-ano.mjs 2022",
+    "build:evolucao-2024": "node scripts/build-evolucao-ano.mjs 2024"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.0",
+    "lucide-react": "^1.75.0",
+    "next": "14.2.35",
     "react": "^18",
-    "react-dom": "^18",
-    "next": "14.2.35"
+    "react-dom": "^18"
   },
   "devDependencies": {
-    "typescript": "^5",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.35",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.35"
+    "typescript": "^5"
   }
 }

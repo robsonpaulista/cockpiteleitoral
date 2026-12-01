@@ -3,25 +3,371 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  /* Paleta doc v0.1 — preservada para telas ainda não redesenhadas */
+  --ck-graphite: #242629;
+  --ck-graphite-deep: #1e2023;
+  --ck-graphite-lift: #2c2f33;
+  --ck-yellow: #f2b900;
+  --ck-yellow-hot: #ffc933;
+  --ck-yellow-soft: #fff6d6;
+  --ck-white: #ffffff;
+  --ck-bg: #f6f7f8;
+  --ck-muted: #8b929b;
+  --ck-muted-dark: #a7adb4;
+  --ck-border: #e3e5e8;
+  --ck-card: #ffffff;
+  --ck-text: #242629;
+  --ck-focus: #f2b900;
+  --ck-hero: #242629;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* Cockpit Experience 2.0 — Design Tokens */
+  --cx-carbon: #18191b;
+  --cx-gold: #f2b900;
+  --cx-gold-hover: #ffc933;
+  --cx-gold-soft: #fff5d6;
+  --cx-gold-text: #8f6200;
+  --cx-cloud: #f5f6f8;
+  --cx-pure: #ffffff;
+  --cx-slate: #69717d;
+  --cx-mist: #e3e6ea;
+
+  --cx-dark-surface: #222427;
+  --cx-dark-elevated: #2c2e32;
+  --cx-dark-border: #383a3d;
+  --cx-dark-muted: #a5a8ad;
+
+  --cx-success: #087f5b;
+  --cx-error: #c93636;
+  --cx-info: #3169b3;
+
+  --cx-radius-card: 16px;
+  --cx-radius-input: 12px;
+  --cx-radius-button: 12px;
+  --cx-radius-button-lg: 14px;
+
+  --cx-shadow-subtle: 0 1px 2px rgba(24, 25, 27, 0.05);
+  --cx-shadow-card: 0 1px 2px rgba(24, 25, 27, 0.04), 0 8px 24px rgba(24, 25, 27, 0.06);
+  --cx-shadow-dark: 0 14px 36px rgba(0, 0, 0, 0.34);
+
+  --cx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --cx-dur-press: 120ms;
+  --cx-dur-micro: 200ms;
+  --cx-dur-ui: 250ms;
+  --cx-dur-enter: 380ms;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--ck-text);
+  background: #ffffff;
+  font-family: var(--font-plus-jakarta), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+:focus-visible {
+  outline: 2px solid var(--ck-focus);
+  outline-offset: 2px;
+}
+
+.hero-stage {
+  background: #242629;
+}
+
+/* Grafite com volume — só véus brancos (sem mancha amarela no mobile) */
+.hero-glow {
+  background:
+    radial-gradient(ellipse 55% 50% at 12% 30%, rgba(255, 255, 255, 0.045), transparent 58%),
+    radial-gradient(ellipse 60% 40% at 70% 100%, rgba(255, 255, 255, 0.03), transparent 55%),
+    linear-gradient(155deg, #2a2d31 0%, #242629 42%, #1e2023 100%);
+}
+
+.hero-copy {
+  animation: hero-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-product {
+  animation: hero-rise 900ms 80ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-bar {
+  transform-origin: left center;
+  animation: hero-bar-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-col {
+  transform-origin: bottom center;
+  animation: hero-col-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
+
+@keyframes hero-bar-in {
+  from {
+    transform: scaleX(0.15);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes hero-col-in {
+  from {
+    transform: scaleY(0.2);
+    opacity: 0.3;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* Marca COCKPIT — entrada em todas as páginas (reinicia a cada rota) */
+.ck-mark-in {
+  animation: ck-mark-rise 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ck-mark-bar {
+  transform-origin: bottom center;
+  animation: ck-mark-bar-in 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ck-mark-bar-2 {
+  animation-delay: 120ms;
+}
+
+.ck-mark-bar-3 {
+  animation-delay: 240ms;
+}
+
+.ck-mark-word {
+  animation: ck-mark-word-in 900ms 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ck-mark-tag {
+  animation: ck-mark-word-in 900ms 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ck-mark-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ck-mark-bar-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.15);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ck-mark-word-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ck-demo-panel {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-copy,
+  .hero-product,
+  .hero-bar,
+  .hero-col,
+  .ck-mark-in,
+  .ck-mark-bar,
+  .ck-mark-word,
+  .ck-mark-tag {
+    animation: none;
+  }
+
+  .animate-\[ck-demo-panel_450ms_ease_both\] {
+    animation: none !important;
+  }
+}
+
+/* Auth form integrado ao canvas grafite no mobile */
+@media (max-width: 1023px) {
+  .auth-form-surface label > span {
+    color: rgba(255, 255, 255, 0.78) !important;
+  }
+
+  .auth-form-surface input[type='email'],
+  .auth-form-surface input[type='password'],
+  .auth-form-surface input[type='text'],
+  .auth-form-surface input:not([type]) {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: #fff !important;
+  }
+
+  .auth-form-surface input::placeholder {
+    color: rgba(167, 173, 180, 0.75) !important;
+  }
+
+  .auth-form-surface input:focus {
+    border-color: #f2b900 !important;
+    background: rgba(255, 255, 255, 0.09) !important;
+  }
+
+  .auth-form-surface label.text-ck-muted,
+  .auth-form-surface p.text-ck-muted,
+  .auth-form-surface .text-ck-muted {
+    color: rgba(167, 173, 180, 0.95) !important;
+  }
+
+  .auth-form-surface a {
+    color: #fff !important;
+  }
+
+  .auth-form-surface p.text-graphite,
+  .auth-form-surface .text-graphite:not(button):not(a) {
+    color: rgba(255, 255, 255, 0.92) !important;
+  }
+
+  .auth-form-surface .border-dashed {
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+  }
+}
+
+/* ==========================================================================
+   Cockpit Experience 2.0 — Camada de fundação (escopo não invasivo)
+   ========================================================================== */
+
+.cx-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-safe-pt {
+  padding-top: max(1.25rem, env(safe-area-inset-top));
+}
+
+.cx-safe-pb {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+/* Preserva estética dark durante autofill nativo (Safari/Chrome/iOS) */
+.cx-input-dark:-webkit-autofill,
+.cx-input-dark:-webkit-autofill:hover,
+.cx-input-dark:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  box-shadow: 0 0 0 1000px #222427 inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Entrada suave de elementos (300–450ms) */
+.cx-enter {
+  animation: cx-enter-rise var(--cx-dur-enter) var(--cx-ease-out) both;
+}
+
+.cx-enter-delay-1 {
+  animation-delay: 60ms;
+}
+
+.cx-enter-delay-2 {
+  animation-delay: 120ms;
+}
+
+@keyframes cx-enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Experiência de abertura da marca (600–900ms) */
+.cx-intro-bar {
+  transform-origin: bottom center;
+  animation: cx-intro-bar-in 340ms var(--cx-ease-out) both;
+}
+
+.cx-intro-bar-1 {
+  animation-delay: 40ms;
+}
+
+.cx-intro-bar-2 {
+  animation-delay: 130ms;
+}
+
+.cx-intro-bar-3 {
+  animation-delay: 220ms;
+}
+
+.cx-intro-word {
+  animation: cx-intro-word-in 360ms 240ms var(--cx-ease-out) both;
+}
+
+@keyframes cx-intro-bar-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.18);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes cx-intro-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-enter,
+  .cx-enter-delay-1,
+  .cx-enter-delay-2,
+  .cx-intro-bar,
+  .cx-intro-bar-1,
+  .cx-intro-bar-2,
+  .cx-intro-bar-3,
+  .cx-intro-word {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
