@@ -3,8 +3,9 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { ChevronRight, CreditCard, LogOut, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronRight, CreditCard, LogOut, Presentation, ShieldCheck, UserRound } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { startCockpitDemo } from '@/components/demo/demo-steps'
 import { clearUserActivity } from '@/lib/services/user-activity-store'
 import { clearGlobalSearchCache } from '@/lib/services/busca-global-service'
 import { Badge, Button, Card } from '@/components/ui'
@@ -55,6 +56,25 @@ export function ContaView({ userId, email }: ContaViewProps) {
       </Card>
 
       <Card padding="none" className="divide-y divide-mist overflow-hidden">
+        <button
+          type="button"
+          onClick={() => startCockpitDemo()}
+          className="flex min-h-[60px] w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors duration-cx-press hover:bg-cloud focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold-text">
+            <Presentation className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-ui text-[15px] font-semibold text-carbon">
+              Ver apresentação do sistema
+            </span>
+            <span className="block font-ui text-[13px] text-cx-slate">
+              Passo a passo pelas funcionalidades do Cockpit
+            </span>
+          </span>
+          <ChevronRight className="h-[18px] w-[18px] text-cx-slate/70" aria-hidden="true" />
+        </button>
+
         <Link
           href="/app/assinatura"
           className="flex min-h-[60px] items-center gap-3.5 px-4 py-3.5 transition-colors duration-cx-press hover:bg-cloud focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"

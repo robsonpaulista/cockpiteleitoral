@@ -1066,7 +1066,7 @@ export function ResultadosPanel({
         <>
           {/* MOMENTO 01 — CONSULTA (Compacto após seleção; aberto no estado inicial) */}
           {candidato && !filtrosAbertos ? (
-            <Card padding="none" className="px-4 py-3 sm:px-5">
+            <Card padding="none" data-demo-target="resultados-consulta" className="px-4 py-3 sm:px-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
                   <span className="inline-flex items-center gap-1.5 font-ui text-[13px] text-cx-slate">
@@ -1098,7 +1098,11 @@ export function ResultadosPanel({
               </div>
             </Card>
           ) : (
-            <Card padding="md" className="space-y-4 sm:p-5">
+            <Card
+              padding="md"
+              data-demo-target="resultados-consulta"
+              className="space-y-4 sm:p-5"
+            >
               {/* Linha Eleição + Cargo */}
               <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
                 <div>

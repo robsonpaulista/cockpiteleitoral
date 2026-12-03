@@ -249,7 +249,7 @@ export function ExplorarView({ userId }: ExplorarViewProps) {
         </div>
 
         {/* 4.3 Busca universal em destaque */}
-        <div className="relative">
+        <div className="relative" data-demo-target="explorar-search">
           <Search
             className="pointer-events-none absolute left-4 top-1/2 h-[19px] w-[19px] -translate-y-1/2 text-cx-slate"
             aria-hidden="true"
@@ -455,7 +455,11 @@ export function ExplorarView({ userId }: ExplorarViewProps) {
         ) : (
           <>
             {/* 4.4 Explore por assunto (único card branco agrupado) */}
-            <section aria-labelledby="explorar-assuntos-heading" className="space-y-2.5">
+            <section
+              aria-labelledby="explorar-assuntos-heading"
+              data-demo-target="explorar-assuntos"
+              className="space-y-2.5"
+            >
               <h2
                 id="explorar-assuntos-heading"
                 className="font-display text-[17px] font-bold tracking-[-0.015em] text-carbon"

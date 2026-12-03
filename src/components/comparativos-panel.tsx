@@ -605,7 +605,7 @@ export function ComparativosPanel({ userId = null }: ComparativosPanelProps) {
 
       {/* Resumo compacto dos filtros quando recolhido */}
       {pronto && !filtrosAbertos ? (
-        <Card padding="none" className="px-4 py-3 sm:px-5">
+        <Card padding="none" data-demo-target="comparativos-consulta" className="px-4 py-3 sm:px-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-display text-[14px] font-semibold leading-snug text-carbon">
@@ -632,7 +632,11 @@ export function ComparativosPanel({ userId = null }: ComparativosPanelProps) {
 
       {/* Painel de seleção (exibido inicialmente ou ao clicar em Alterar) */}
       {filtrosAbertos || !pronto ? (
-        <Card padding="md" className="space-y-3.5 sm:p-5">
+        <Card
+          padding="md"
+          data-demo-target="comparativos-consulta"
+          className="space-y-3.5 sm:p-5"
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-[15.5px] font-bold text-carbon">
               Configurar comparação

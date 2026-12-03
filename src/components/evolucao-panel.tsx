@@ -655,7 +655,7 @@ export function EvolucaoPanel({
 
       {/* Resumo compacto de filtros quando recolhido */}
       {candidato2026Obj && !filtrosAbertos ? (
-        <Card padding="none" className="px-4 py-2.5 sm:px-5">
+        <Card padding="none" data-demo-target="historico-consulta" className="px-4 py-2.5 sm:px-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-display text-[14px] font-semibold leading-snug text-carbon">
@@ -679,7 +679,7 @@ export function EvolucaoPanel({
 
       {/* Seleção de cargo e candidato (recolhe após escolha) */}
       {filtrosAbertos || !candidato2026Obj ? (
-        <Card padding="md" className="space-y-3 sm:p-5">
+        <Card padding="md" data-demo-target="historico-consulta" className="space-y-3 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-[15px] font-bold text-carbon">
               Selecionar candidato

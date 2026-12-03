@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { CockpitMark } from '@/components/cockpit-mark'
+import { DemoTourController } from '@/components/demo/demo-tour-controller'
 import { MobileBottomNav } from '@/components/mobile-bottom-nav'
 import { clearUserActivity } from '@/lib/services/user-activity-store'
 import { clearGlobalSearchCache } from '@/lib/services/busca-global-service'
@@ -310,6 +311,10 @@ export function AppShell({ userId, email, children }: Props) {
       </main>
 
       <MobileBottomNav />
+
+      <Suspense fallback={null}>
+        <DemoTourController />
+      </Suspense>
     </div>
   )
 }

@@ -9,9 +9,11 @@ import {
   Clock,
   History,
   MapPin,
+  Presentation,
   UserRound,
 } from 'lucide-react'
 import { CandidatoAvatar } from '@/components/candidato-avatar'
+import { startCockpitDemo } from '@/components/demo/demo-steps'
 import { resolveCandidatosSqById } from '@/lib/services/busca-global-service'
 import {
   getRecentConsultations,
@@ -157,17 +159,31 @@ export function HomeExperience({ userId }: HomeExperienceProps) {
         <div className="space-y-5">
           {/* 1. Recepção */}
           <section className={shouldAnimate ? 'cx-enter' : undefined}>
-            <h1 className="font-display text-[28px] font-bold leading-[1.15] tracking-[-0.03em] text-carbon sm:text-[32px]">
-              Olá, vamos <span className="text-gold-text">analisar?</span>
-            </h1>
-            <p className="mt-1.5 max-w-[44ch] font-ui text-[14.5px] leading-[1.5] text-cx-slate sm:text-[15px]">
-              Consulte candidatos, cidades, eleições e comparativos em um só lugar.
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="font-display text-[28px] font-bold leading-[1.15] tracking-[-0.03em] text-carbon sm:text-[32px]">
+                  Olá, vamos <span className="text-gold-text">analisar?</span>
+                </h1>
+                <p className="mt-1.5 max-w-[44ch] font-ui text-[14.5px] leading-[1.5] text-cx-slate sm:text-[15px]">
+                  Consulte candidatos, cidades, eleições e comparativos em um só lugar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => startCockpitDemo()}
+                aria-label="Iniciar apresentação do sistema"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-mist bg-pure px-3.5 font-ui text-[13px] font-semibold text-carbon shadow-cx-subtle transition-colors hover:border-gold/50 hover:bg-gold-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                <Presentation className="h-3.5 w-3.5 text-gold-text" aria-hidden="true" />
+                Demo
+              </button>
+            </div>
           </section>
 
           {/* 2. Busca global */}
           <section
             aria-label="Busca global"
+            data-demo-target="home-search"
             className={shouldAnimate ? 'cx-enter cx-enter-delay-1' : undefined}
           >
             <GlobalSearchBar userId={userId} />
@@ -176,6 +192,7 @@ export function HomeExperience({ userId }: HomeExperienceProps) {
           {/* 3. Quatro atalhos principais em linha única */}
           <section
             aria-label="Atalhos principais"
+            data-demo-target="home-shortcuts"
             className={shouldAnimate ? 'cx-enter cx-enter-delay-1' : undefined}
           >
             <div className="grid grid-cols-4 gap-2 sm:gap-3">

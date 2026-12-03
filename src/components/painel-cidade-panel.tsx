@@ -567,7 +567,7 @@ export function PainelCidadePanel({
           />
         ) : !municipioSel ? (
           /* Estado inicial sem município selecionado */
-          <Card padding="lg" className="space-y-4">
+          <Card padding="lg" data-demo-target="cidade-consulta" className="space-y-4">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold-text">
                 <MapPin className="h-5 w-5" aria-hidden="true" />
@@ -594,7 +594,7 @@ export function PainelCidadePanel({
           <>
             {/* 4. Identidade do município ou busca inline ao alterar */}
             {alterandoMunicipio ? (
-              <Card padding="md" className="space-y-3 sm:p-5">
+              <Card padding="md" data-demo-target="cidade-consulta" className="space-y-3 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-[15px] font-bold text-carbon">
                     Alterar município
@@ -618,6 +618,7 @@ export function PainelCidadePanel({
             ) : (
               <section
                 aria-label={`Município selecionado: ${formatarNomeTerritorio(municipioSel)}`}
+                data-demo-target="cidade-consulta"
                 className="relative overflow-hidden rounded-[18px] bg-carbon p-4 text-pure shadow-[0_10px_28px_-14px_rgba(24,25,27,0.45)] sm:px-5 sm:py-4"
               >
                 <CompactDarkBackdrop />
