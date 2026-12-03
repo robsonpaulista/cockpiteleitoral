@@ -15,7 +15,6 @@ import {
   History,
   Landmark,
   MapPin,
-  Search,
   Share2,
   SlidersHorizontal,
   Users,
@@ -23,7 +22,8 @@ import {
 } from 'lucide-react'
 import { CandidatoAvatar } from '@/components/candidato-avatar'
 import { CidadeCandidatosSection } from '@/components/cidade/cidade-candidatos-section'
-import { Button, Card, ErrorState, Skeleton } from '@/components/ui'
+import { MunicipioSearchField } from '@/components/cidade/municipio-search-field'
+import { Button, Card, ErrorState, LoadingState, Skeleton } from '@/components/ui'
 import { nomeProprio } from '@/lib/comparativo-ui'
 import {
   candidatoTemHistorico,
@@ -128,14 +128,52 @@ function CompactDarkBackdrop() {
   )
 }
 
-function PainelCidadeSkeleton() {
+function PainelCidadeSkeleton({ municipioNome }: { municipioNome?: string }) {
   return (
-    <div className="space-y-3.5">
-      <Skeleton className="h-[88px] w-full rounded-[18px]" />
-      <Skeleton className="h-[42px] w-full rounded-[12px]" />
-      <Skeleton className="h-[150px] w-full rounded-[16px]" />
-      <Skeleton className="h-[260px] w-full rounded-[16px]" />
-      <Skeleton className="h-[260px] w-full rounded-[16px]" />
+    <div
+      className="space-y-3.5"
+      aria-busy="true"
+      aria-live="polite"
+      aria-label={
+        municipioNome
+          ? `Carregando dados de ${formatarNomeTerritorio(municipioNome)}`
+          : 'Carregando dados do município'
+      }
+    >
+      <Card padding="md" className="py-2 sm:py-3">
+        <LoadingState
+          compact
+          label={
+            municipioNome
+              ? `Carregando o cenário de ${formatarNomeTerritorio(municipioNome)}…`
+              : 'Carregando dados do município…'
+          }
+          description="Montando prefeitura, deputados, vereadores e partidos desta cidade."
+        />
+      </Card>
+
+      <Skeleton className="h-[42px] w-full rounded-full bg-mist" />
+      <Card padding="none" className="overflow-hidden">
+        <div className="space-y-3 border-b border-mist/75 px-4 py-3.5 sm:px-5">
+          <Skeleton className="h-4 w-28 bg-mist" />
+          <Skeleton className="h-3 w-40 bg-mist" />
+        </div>
+        <div className="space-y-3 px-4 py-4 sm:px-5">
+          <Skeleton className="h-14 w-full rounded-[12px] bg-mist" />
+          <Skeleton className="h-14 w-full rounded-[12px] bg-mist" />
+          <Skeleton className="h-14 w-full rounded-[12px] bg-mist" />
+        </div>
+      </Card>
+      <Card padding="none" className="overflow-hidden">
+        <div className="space-y-3 border-b border-mist/75 px-4 py-3.5 sm:px-5">
+          <Skeleton className="h-4 w-36 bg-mist" />
+          <Skeleton className="h-3 w-48 bg-mist" />
+        </div>
+        <div className="space-y-3 px-4 py-4 sm:px-5">
+          <Skeleton className="h-14 w-full rounded-[12px] bg-mist" />
+          <Skeleton className="h-14 w-full rounded-[12px] bg-mist" />
+        </div>
+      </Card>
     </div>
   )
 }
@@ -155,7 +193,7 @@ export function PainelCidadePanel({
 
   const [municipioSel, setMunicipioSel] = useState<string>(initialMunicipio)
   const [detalhe, setDetalhe] = useState<PainelCidadeDetalhe | null>(null)
-  const [loadingDetalhe, setLoadingDetalhe] = useState<boolean>(false)
+  const [loadingDetalhe, setLoadingDetalhe] = useState<boolean>(Boolean(initialMunicipio))
   const [erroDetalhe, setErroDetalhe] = useState<string | null>(null)
 
   const [activeAnchor, setActiveAnchor] = useState<AnchorId>('geral')
@@ -163,8 +201,7 @@ export function PainelCidadePanel({
   const [anoPartido, setAnoPartido] = useState<AnoPartidoPainel>('2026')
   const [partidosExpandido, setPartidosExpandido] = useState<boolean>(false)
 
-  const [pickerAberto, setPickerAberto] = useState<boolean>(false)
-  const [buscaMunicipio, setBuscaMunicipio] = useState<string>('')
+  const [alterandoMunicipio, setAlterandoMunicipio] = useState<boolean>(false)
   const [candidatoSheet, setCandidatoSheet] = useState<PainelCidadeCandidato | null>(null)
 
   const [isSaved, setIsSaved] = useState<boolean>(false)
@@ -198,11 +235,22 @@ export function PainelCidadePanel({
     }
   }, [initialMunicipio])
 
+  function selecionarMunicipio(nome: string) {
+    setMunicipioSel(nome)
+    setDetalhe(null)
+    setErroDetalhe(null)
+    setLoadingDetalhe(true)
+    setAlterandoMunicipio(false)
+    setPrefeitoExpandido(false)
+    setPartidosExpandido(false)
+  }
+
   // Carrega detalhe do município selecionado
   useEffect(() => {
     if (!municipioSel) {
       setDetalhe(null)
       setErroDetalhe(null)
+      setLoadingDetalhe(false)
       return
     }
     let alive = true
@@ -228,14 +276,13 @@ export function PainelCidadePanel({
     }
   }, [municipioSel])
 
-  // Bloqueio de scroll quando algum bottom sheet está aberto
+  // Bloqueio de scroll quando o sheet de candidato está aberto
   useEffect(() => {
-    if (!pickerAberto && !candidatoSheet) return
+    if (!candidatoSheet) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setPickerAberto(false)
         setCandidatoSheet(null)
       }
     }
@@ -244,7 +291,7 @@ export function PainelCidadePanel({
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prevOverflow
     }
-  }, [candidatoSheet, pickerAberto])
+  }, [candidatoSheet])
 
   // Observa a seção atualmente visível para destacar na barra de âncoras
   useEffect(() => {
@@ -294,12 +341,6 @@ export function PainelCidadePanel({
       href: shareHref,
     })
   }, [detalhe, queryId, shareHref, userId])
-
-  const municipiosFiltradosPicker = useMemo(() => {
-    const q = normalizeSearchText(buscaMunicipio)
-    if (!q) return municipios
-    return municipios.filter((m) => normalizeSearchText(m.nome).includes(q))
-  }, [buscaMunicipio, municipios])
 
   // Prefeitura 2024
   const prefeitosOrdenados = useMemo(() => {
@@ -513,7 +554,7 @@ export function PainelCidadePanel({
 
         {/* Estado de carregamento da lista / erro */}
         {loadingLista ? (
-          <PainelCidadeSkeleton />
+          <PainelCidadeSkeleton municipioNome={initialMunicipio || undefined} />
         ) : erroLista ? (
           <ErrorState
             title="Não foi possível carregar os municípios"
@@ -541,52 +582,76 @@ export function PainelCidadePanel({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPickerAberto(true)}
-              className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-cx-input border border-mist bg-pure px-4 font-ui text-[14.5px] font-medium text-cx-slate transition-colors hover:border-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <Search className="h-4 w-4" aria-hidden="true" />
-                <span>Buscar município...</span>
-              </span>
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <MunicipioSearchField
+              municipios={municipios}
+              selectedNome={municipioSel}
+              onSelect={selecionarMunicipio}
+              disabled={municipios.length === 0}
+              autoFocus
+            />
           </Card>
         ) : (
           <>
-            {/* 4. Card premium escuro de identidade do município (sem código técnico) */}
-            <section
-              aria-label={`Município selecionado: ${formatarNomeTerritorio(municipioSel)}`}
-              className="relative overflow-hidden rounded-[18px] bg-carbon p-4 text-pure shadow-[0_10px_28px_-14px_rgba(24,25,27,0.45)] sm:px-5 sm:py-4"
-            >
-              <CompactDarkBackdrop />
-              <div className="relative z-10 flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
-                    <MapPin className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate font-display text-[19px] font-bold leading-snug text-pure sm:text-[21px]">
-                      {formatarNomeTerritorio(municipioSel)} – PI
-                    </p>
-                    <p className="mt-0.5 font-ui text-[12.5px] text-cx-dark-muted">
-                      Eleições 2024 e 2026
-                    </p>
-                  </div>
+            {/* 4. Identidade do município ou busca inline ao alterar */}
+            {alterandoMunicipio ? (
+              <Card padding="md" className="space-y-3 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-[15px] font-bold text-carbon">
+                    Alterar município
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setAlterandoMunicipio(false)}
+                    className="font-ui text-[13px] font-semibold text-gold-text hover:text-carbon"
+                  >
+                    Cancelar
+                  </button>
                 </div>
+                <MunicipioSearchField
+                  municipios={municipios}
+                  selectedNome={municipioSel}
+                  onSelect={selecionarMunicipio}
+                  disabled={municipios.length === 0}
+                  autoFocus
+                />
+              </Card>
+            ) : (
+              <section
+                aria-label={`Município selecionado: ${formatarNomeTerritorio(municipioSel)}`}
+                className="relative overflow-hidden rounded-[18px] bg-carbon p-4 text-pure shadow-[0_10px_28px_-14px_rgba(24,25,27,0.45)] sm:px-5 sm:py-4"
+              >
+                <CompactDarkBackdrop />
+                <div className="relative z-10 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
+                      <MapPin className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-[19px] font-bold leading-snug text-pure sm:text-[21px]">
+                        {formatarNomeTerritorio(municipioSel)} – PI
+                      </p>
+                      <p className="mt-0.5 font-ui text-[12.5px] text-cx-dark-muted">
+                        Eleições 2024 e 2026
+                      </p>
+                    </div>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPickerAberto(true)}
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 font-ui text-[13px] font-semibold text-pure transition-colors hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  Alterar
-                </button>
-              </div>
-            </section>
+                  <button
+                    type="button"
+                    onClick={() => setAlterandoMunicipio(true)}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 font-ui text-[13px] font-semibold text-pure transition-colors hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    Alterar
+                  </button>
+                </div>
+              </section>
+            )}
 
+            {loadingDetalhe ? (
+              <PainelCidadeSkeleton municipioNome={municipioSel} />
+            ) : (
+              <>
             {/* 5. Navegação rápida por âncoras (grid 3×2 no mobile, 6 colunas no desktop) */}
             <nav
               aria-label="Seções do painel do município"
@@ -614,9 +679,7 @@ export function PainelCidadePanel({
               </div>
             </nav>
 
-            {loadingDetalhe ? (
-              <PainelCidadeSkeleton />
-            ) : erroDetalhe || !detalhe ? (
+            {erroDetalhe || !detalhe ? (
               <ErrorState
                 title="Não foi possível carregar os dados do município"
                 message={erroDetalhe || 'Dados indisponíveis no momento.'}
@@ -625,8 +688,7 @@ export function PainelCidadePanel({
                     variant="secondary"
                     onClick={() => {
                       const atual = municipioSel
-                      setMunicipioSel('')
-                      window.setTimeout(() => setMunicipioSel(atual), 0)
+                      selecionarMunicipio(atual)
                     }}
                   >
                     Tentar novamente
@@ -1003,97 +1065,11 @@ export function PainelCidadePanel({
                 </section>
               </div>
             )}
+              </>
+            )}
           </>
         )}
       </div>
-
-      {/* Bottom Sheet: Seletor de município */}
-      {pickerAberto ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cidade-picker-title"
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-carbon/50 backdrop-blur-[2px] sm:items-center sm:p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPickerAberto(false)
-          }}
-        >
-          <div
-            className="cx-enter flex max-h-[82vh] w-full max-w-[460px] flex-col rounded-t-[24px] bg-pure p-5 shadow-[0_-12px_36px_rgba(24,25,27,0.25)] sm:rounded-[20px]"
-            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-          >
-            <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
-              <span className="h-1 w-10 rounded-full bg-mist" />
-            </div>
-
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3
-                id="cidade-picker-title"
-                className="font-display text-[17px] font-bold text-carbon"
-              >
-                Selecionar município
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPickerAberto(false)}
-                aria-label="Fechar seletor de município"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-cx-slate hover:bg-cloud hover:text-carbon"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="relative mb-3">
-              <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-cx-slate"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={buscaMunicipio}
-                onChange={(e) => setBuscaMunicipio(e.target.value)}
-                placeholder="Buscar município..."
-                aria-label="Buscar município"
-                autoFocus
-                className="min-h-[44px] w-full rounded-cx-input border border-mist bg-pure py-2 pl-10 pr-3 font-ui text-[14.5px] text-carbon placeholder:text-cx-slate outline-none focus:border-gold focus:ring-2 focus:ring-gold/20"
-              />
-            </div>
-
-            <ul className="flex-1 divide-y divide-mist/60 overflow-y-auto">
-              {municipiosFiltradosPicker.map((m) => {
-                const active =
-                  normalizeMunicipioKey(m.nome) === normalizeMunicipioKey(municipioSel)
-                return (
-                  <li key={m.codigo || m.nome}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMunicipioSel(m.nome)
-                        setPickerAberto(false)
-                        setBuscaMunicipio('')
-                      }}
-                      className={[
-                        'flex min-h-[46px] w-full items-center justify-between px-3 py-2 text-left font-ui text-[14.5px] transition-colors',
-                        active
-                          ? 'rounded-[10px] bg-gold-soft font-semibold text-gold-text'
-                          : 'text-carbon hover:bg-cloud/70',
-                      ].join(' ')}
-                    >
-                      <span>{formatarNomeTerritorio(m.nome)}</span>
-                      {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
-                    </button>
-                  </li>
-                )
-              })}
-              {municipiosFiltradosPicker.length === 0 ? (
-                <li className="py-8 text-center font-ui text-[13.5px] text-cx-slate">
-                  Nenhum município encontrado.
-                </li>
-              ) : null}
-            </ul>
-          </div>
-        </div>
-      ) : null}
 
       {/* Bottom Sheet: Detalhe rápido e histórico político do candidato */}
       {candidatoSheet ? (

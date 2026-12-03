@@ -41,7 +41,8 @@ export async function updateSession(request: NextRequest) {
   const isProtectedApi =
     path.startsWith('/api/resultados') ||
     path.startsWith('/api/painel-cidade') ||
-    path.startsWith('/api/evolucao')
+    path.startsWith('/api/evolucao') ||
+    path.startsWith('/api/geo')
 
   if ((isApp || isProtectedApi) && !user) {
     if (isProtectedApi) {

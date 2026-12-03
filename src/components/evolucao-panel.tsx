@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { CandidatoAvatar } from '@/components/candidato-avatar'
-import { CandidatePickerSheet } from '@/components/resultados/candidate-picker-sheet'
+import { CandidateSearchField } from '@/components/resultados/candidate-search-field'
 import { Button, Card, ErrorState, Skeleton } from '@/components/ui'
 import { nomeProprio } from '@/lib/comparativo-ui'
 import { formatarDeltaPct, formatarDeltaVotos } from '@/lib/evolucao-historica'
@@ -223,7 +223,6 @@ export function EvolucaoPanel({
   const [cargo, setCargo] = useState<string>(initialCargo)
   const [candidatoId, setCandidatoId] = useState<string>('')
   const [filtrosAbertos, setFiltrosAbertos] = useState<boolean>(!initialNumero)
-  const [pickerAberto, setPickerAberto] = useState<boolean>(false)
 
   const [comparar, setComparar] = useState<EvolucaoCompararResponse | null>(null)
   const [loadingCmp, setLoadingCmp] = useState<boolean>(false)
@@ -725,18 +724,16 @@ export function EvolucaoPanel({
               <span className="mb-1 block font-ui text-[12px] font-medium text-cx-slate">
                 Candidato
               </span>
-              <button
-                type="button"
-                onClick={() => setPickerAberto(true)}
-                className="flex h-[44px] w-full items-center justify-between gap-2 rounded-cx-input border border-mist bg-pure px-3 text-left font-ui text-[14px] font-medium text-carbon transition-colors hover:border-cx-slate/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-              >
-                <span className="truncate">
-                  {candidato2026Obj
-                    ? nomeProprio(candidato2026Obj.nome)
-                    : 'Escolher candidato...'}
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-cx-slate" aria-hidden="true" />
-              </button>
+              <CandidateSearchField
+                candidatos={candidatosDoCargo}
+                selectedId={candidatoId}
+                onSelect={(id) => {
+                  setCandidatoId(id)
+                  setFiltrosAbertos(false)
+                }}
+                disabled={candidatosDoCargo.length === 0}
+                autoFocus={!candidato2026Obj}
+              />
             </div>
           </div>
         </Card>
@@ -1278,20 +1275,7 @@ export function EvolucaoPanel({
         </>
       )}
 
-      {/* Bottom Sheet de seleção de candidato (reutilizado de Resultados) */}
       </div>
-      <CandidatePickerSheet
-        open={pickerAberto}
-        candidatos={candidatosDoCargo}
-        selectedId={candidatoId}
-        cargoContexto={cargo || 'Todos os cargos'}
-        onClose={() => setPickerAberto(false)}
-        onSelect={(id) => {
-          setCandidatoId(id)
-          setPickerAberto(false)
-          setFiltrosAbertos(false)
-        }}
-      />
 
       {/* Bottom Sheet de ordenação de municípios */}
       {sortSheetOpen ? (

@@ -54,7 +54,8 @@ function bboxFromMalha(malha: MalhaMunicipiosPiPayload): BBox {
   let maxLon = -Infinity
   let minLat = Infinity
   let maxLat = -Infinity
-  for (const f of malha.features) {
+  const features = Array.isArray(malha.features) ? malha.features : []
+  for (const f of features) {
     walkPositions(f.geometry, ([lon, lat]) => {
       if (lon < minLon) minLon = lon
       if (lon > maxLon) maxLon = lon
@@ -145,18 +146,29 @@ export function MapaCoberturaMunicipios({
   }>({ active: false, moved: false, startX: 0, startY: 0, originX: 0, originY: 0 })
 
   useEffect(() => {
-    if (malhaCache) {
+    if (malhaCache && Array.isArray(malhaCache.features) && malhaCache.features.length > 0) {
       setMalha(malhaCache)
       return
     }
+    malhaCache = null
     let alive = true
     fetchMalhaMunicipiosPi()
       .then((payload) => {
+        if (!Array.isArray(payload.features) || payload.features.length === 0) {
+          throw new Error('Malha territorial indisponível no momento.')
+        }
         malhaCache = payload
-        if (alive) setMalha(payload)
+        if (alive) {
+          setErro(null)
+          setMalha(payload)
+        }
       })
       .catch((e: unknown) => {
-        if (alive) setErro(e instanceof Error ? e.message : 'Falha ao carregar mapa eleitoral.')
+        malhaCache = null
+        if (alive) {
+          setMalha(null)
+          setErro(e instanceof Error ? e.message : 'Falha ao carregar mapa eleitoral.')
+        }
       })
     return () => {
       alive = false
@@ -212,7 +224,7 @@ export function MapaCoberturaMunicipios({
   }, [municipios])
 
   const features: MapFeatureItem[] = useMemo(() => {
-    if (!malha) return []
+    if (!malha || !Array.isArray(malha.features) || malha.features.length === 0) return []
     const bbox = bboxFromMalha(malha)
     const project = projectFactory(bbox)
     const baseVazia = municipios.length === 0

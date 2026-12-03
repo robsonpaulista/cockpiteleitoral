@@ -11,6 +11,7 @@ export const config = {
     '/api/resultados/:path*',
     '/api/painel-cidade/:path*',
     '/api/evolucao/:path*',
+    '/api/geo/:path*',
     '/login',
     '/cadastro',
   ],

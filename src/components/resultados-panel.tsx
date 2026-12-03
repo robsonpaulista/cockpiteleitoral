@@ -64,6 +64,7 @@ import { VoteDistributionCard } from '@/components/resultados/vote-distribution-
 import { ExploreSection, type ExploreTab } from '@/components/resultados/explore-section'
 import { ResultadosSkeleton } from '@/components/resultados/resultados-skeleton'
 import { CandidatePickerSheet } from '@/components/resultados/candidate-picker-sheet'
+import { CandidateSearchField } from '@/components/resultados/candidate-search-field'
 
 function extrairAnoEleicao(eleicao: string | undefined): string {
   if (!eleicao) return '2026'
@@ -1139,7 +1140,7 @@ export function ResultadosPanel({
                 </label>
               </div>
 
-              {/* Campo único pesquisável de Candidato (abre Bottom Sheet) */}
+              {/* Campo pesquisável de Candidato (lista inline, sem bottom sheet) */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="font-ui text-[12.5px] font-medium text-cx-slate">
@@ -1156,34 +1157,13 @@ export function ResultadosPanel({
                   ) : null}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPickerAberto(true)}
+                <CandidateSearchField
+                  candidatos={candidatosPorCargo}
+                  selectedId={candidatoId}
+                  onSelect={trocarCandidato}
                   disabled={candidatosPorCargo.length === 0}
-                  className={[
-                    'flex min-h-[50px] w-full items-center gap-3 rounded-cx-input border bg-pure px-3.5 text-left',
-                    'transition-[border-color,box-shadow] duration-cx-micro ease-cx-out',
-                    'hover:border-cx-slate/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
-                    'disabled:cursor-not-allowed disabled:opacity-60',
-                    candidato ? 'border-gold/70' : 'border-mist',
-                  ].join(' ')}
-                >
-                  <Search className="h-[18px] w-[18px] shrink-0 text-cx-slate" aria-hidden="true" />
-                  <span
-                    className={[
-                      'min-w-0 flex-1 truncate font-ui text-[15px]',
-                      candidato ? 'font-semibold text-carbon' : 'text-cx-slate',
-                    ].join(' ')}
-                  >
-                    {candidato
-                      ? `${nomeProprio(candidato.nome)} (${candidato.numero})`
-                      : 'Buscar por nome, número ou partido'}
-                  </span>
-                  <ChevronDown
-                    className="h-4 w-4 shrink-0 text-cx-slate"
-                    aria-hidden="true"
-                  />
-                </button>
+                  autoFocus={!candidato}
+                />
               </div>
             </Card>
           )}
@@ -1199,15 +1179,6 @@ export function ResultadosPanel({
               </p>
             </div>
           ) : null}
-
-          <CandidatePickerSheet
-            open={pickerAberto}
-            candidatos={candidatosPorCargo}
-            selectedId={candidatoId}
-            cargoContexto={cargo}
-            onClose={() => setPickerAberto(false)}
-            onSelect={trocarCandidato}
-          />
 
           {/* MOMENTO 02 — RESPOSTA + MOMENTO 03 — EXPLORAÇÃO */}
           {candidato && resumo ? (
